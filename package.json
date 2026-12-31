@@ -33,7 +33,7 @@
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "bumpp": "12.3.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vite-plus": "1.12.0"
   },
