@@ -197,6 +197,22 @@ describe("protocol constants, envelope, and codecs", () => {
     const res = encodeMessage({ qntx: 1, doc: DOC, id: 7 });
     expect(parseReply(res)).toStrictEqual({ qntx: 1, doc: DOC, id: 7, result: null });
     expect(reviveBytes("plain")).toBe("plain");
+
+    // B-06: cap reviveBytes nesting depth at 64.
+    let nested64: unknown = "leaf";
+    for (let i = 0; i < 64; i += 1) {
+      nested64 = [nested64];
+    }
+    expect(reviveBytes(nested64)).toBeDefined();
+    expect(() => reviveBytes([nested64])).toThrow("Maximum wire nesting depth exceeded");
+    let nestedObj64: unknown = "leaf";
+    for (let i = 0; i < 64; i += 1) {
+      nestedObj64 = { a: nestedObj64 };
+    }
+    expect(reviveBytes(nestedObj64)).toBeDefined();
+    expect(() => reviveBytes({ a: nestedObj64 })).toThrow("Maximum wire nesting depth exceeded");
+    const deep15k = JSON.parse(`${"[".repeat(15_000)}1${"]".repeat(15_000)}`) as unknown;
+    expect(() => reviveBytes(deep15k)).toThrow("Maximum wire nesting depth exceeded");
   });
 
   test("rejects malformed requests and replies", () => {
@@ -268,6 +284,31 @@ describe("protocol constants, envelope, and codecs", () => {
     expect(isPublicHttpsUrl("https://app.local/x")).toBe(false);
     expect(isPublicHttpsUrl("https://user:pass@app.example")).toBe(false);
 
+    // NB-01: reject non-host schemes and malformed custom-scheme hosts.
+    const jsOrigin = ["java", "script://host.example"].join("");
+    for (const badOrigin of [
+      jsOrigin,
+      "data://host.example",
+      "blob://host.example",
+      "file://localhost",
+      "ws://host.example:80",
+      "wss://host.example",
+      "ftp://host.example",
+      "about://blank",
+      "mailto://a.b",
+      "tel://123",
+      "app://999.999.999.999",
+      "app://127.0.0.1",
+      "app://a..b",
+      "app://.meowl",
+      "app://meowl.",
+    ]) {
+      expect(isExactHostOrigin(badOrigin)).toBe(false);
+    }
+    for (const goodOrigin of ["app://meowl", "tauri://localhost", "app://sub.meowl.xyz:8080"]) {
+      expect(isExactHostOrigin(goodOrigin)).toBe(true);
+    }
+
     expect(
       isUnsignedNostrEvent({ kind: 1, created_at: 1, tags: [["p", HEX64]], content: "ok" }),
     ).toBe(true);
@@ -324,7 +365,29 @@ describe("protocol constants, envelope, and codecs", () => {
       validateMethodParams("host", "requestNotification", { title: "Alert", body: "Msg" }),
     ).toBe(true);
     expect(validateMethodParams("host", "requestNotification", { title: "" })).toBe(false);
+    expect(validateMethodParams("host", "requestNotification", { title: "   " })).toBe(false);
+    expect(validateMethodParams("host", "requestNotification", { title: "Hi\u202E" })).toBe(false);
+    expect(
+      validateMethodParams("host", "requestNotification", { title: "Hi", body: "x\u202E" }),
+    ).toBe(false);
+    expect(
+      validateMethodParams("host", "requestNotification", { title: "Hi", body: "Line 1\nLine 2" }),
+    ).toBe(true);
     expect(validateMethodParams("host", "bogus", {})).toBe(false);
+
+    // NB-04: reject uppercase hex in NIP-01 fields.
+    const UPPER64 = "A".repeat(64);
+    const UPPER128 = "B".repeat(128);
+    expect(isSignedNostrEvent({ ...signed, id: UPPER64 })).toBe(false);
+    expect(isSignedNostrEvent({ ...signed, pubkey: UPPER64 })).toBe(false);
+    expect(isSignedNostrEvent({ ...signed, sig: UPPER128 })).toBe(false);
+    expect(
+      isUnsignedNostrEvent({ kind: 1, created_at: 1, tags: [], content: "", pubkey: UPPER64 }),
+    ).toBe(false);
+    expect(validateMethodParams("nostr", "nip44.encrypt", [UPPER64, "hi"])).toBe(false);
+    expect(validateMethodResult("nostr", "getPublicKey", UPPER64)).toBe(false);
+    expect(validateEventData("host:accountChanged", { pubkey: UPPER64 })).toBe(false);
+    expect(validateMethodParams("host", "viewProfile", { target: UPPER64 })).toBe(false);
 
     expect(
       validateMethodResult("host", "ready", {

@@ -1,7 +1,10 @@
-const CUSTOM_ORIGIN_RE = /^[a-z][a-z\d+.-]*:\/\/[a-z\d](?:[a-z\d.-]*[a-z\d])?(?::([1-9]\d{0,4}))?$/;
+import { isPrivateHostName } from "./internal.ts";
+
+const CUSTOM_ORIGIN_RE = /^[a-z][a-z\d+.-]*:\/\/([a-z\d.-]+)(?::([1-9]\d{0,4}))?$/;
+const DISALLOWED_HOST_SCHEME_RE = /^(?:ws|wss|ftp|file|blob|data|javascript|about|mailto|tel):/i;
 const IPV4_RE = /^(?:\d+\.){3}\d+$/;
+const ALL_DIGITS_RE = /^\d+$/;
 const DNS_LABEL_RE = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i;
-const PRIVATE_SUFFIX_RE = /(?:^|\.)(?:local|localhost|internal|home\.arpa|onion)$/i;
 
 /** Parse a URL without ES2024 `URL.parse` (safe on Hermes V1 and iOS < 18). */
 export function parseUrl(input: string, base?: string | URL): URL | undefined {
@@ -23,7 +26,7 @@ export function isDottedHostname(hostname: string): boolean {
   return hostname.split(".").every((label) => DNS_LABEL_RE.test(label));
 }
 
-/** Whether `value` is a canonical public HTTPS URL without credentials or local suffixes. */
+/** Whether `value` is a canonical public HTTPS URL without credentials or private/local hosts. */
 export function isPublicHttpsUrl(value: string): boolean {
   if (value.length === 0 || value.length > 2048) {
     return false;
@@ -35,19 +38,20 @@ export function isPublicHttpsUrl(value: string): boolean {
     url.username === "" &&
     url.password === "" &&
     isDottedHostname(url.hostname) &&
-    !PRIVATE_SUFFIX_RE.test(url.hostname)
+    !isPrivateHostName(url.hostname)
   );
 }
 
 /**
  * Validate an exact serialized host origin across all runtimes.
  *
- * `https?://` origins are checked via `new URL(value).origin === value`. Custom standard-style
- * desktop schemes such as `app://meowl` or `tauri://localhost` are validated syntactically because
- * browsers outside Electron serialize non-special schemes as `"null"`.
+ * `https?://` origins are checked via `new URL(value).origin === value`. Non-host schemes (`ws:`,
+ * `wss:`, `ftp:`, `file:`, `blob:`, `data:`, `javascript:`, `about:`, `mailto:`, `tel:`) are
+ * rejected. Custom standard-style desktop schemes such as `app://meowl` or `tauri://localhost`
+ * require `"localhost"` or valid DNS labels (excluding numeric IPv4 octets and empty labels).
  */
 export function isExactHostOrigin(value: string): boolean {
-  if (value === "" || value === "null") {
+  if (value === "" || value === "null" || DISALLOWED_HOST_SCHEME_RE.test(value)) {
     return false;
   }
   if (/^https?:\/\//i.test(value)) {
@@ -57,7 +61,17 @@ export function isExactHostOrigin(value: string): boolean {
   if (match === null) {
     return false;
   }
-  const [, port] = match;
+  const [, host = "", port] = match;
+  if (host.length === 0 || host.length > 253) {
+    return false;
+  }
+  if (host !== "localhost") {
+    const labels = host.split(".");
+    const last = labels.at(-1) ?? "";
+    if (ALL_DIGITS_RE.test(last) || !labels.every((label) => DNS_LABEL_RE.test(label))) {
+      return false;
+    }
+  }
   if (port !== undefined) {
     const parsed = Number(port);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65_535) {

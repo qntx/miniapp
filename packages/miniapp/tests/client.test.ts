@@ -417,4 +417,90 @@ describe("installMiniAppGlobals", () => {
     });
     desktopClient.dispose();
   });
+
+  test("rejects deeply nested replies without hanging and drops deeply nested events (B-06)", async () => {
+    const mock = createMockHost({
+      origin: "https://host.example",
+      respond: () => undefined,
+    });
+    const client = createMiniAppClient({ window: mock.window, documentId: DOC });
+    const events: unknown[] = [];
+    client.onEvent((ev) => {
+      events.push(ev);
+    });
+    const deepJson = `${"[".repeat(70)}1${"]".repeat(70)}`;
+    mock.deliver(`{"qntx":1,"doc":"${DOC}","event":"standard:events","data":${deepJson}}`);
+    expect(events).toHaveLength(0);
+
+    const pending = client.request("solana", "deepCall");
+    mock.deliver(`{"qntx":1,"doc":"${DOC}","id":1,"result":${deepJson}}`);
+    await expect(pending).rejects.toMatchObject({
+      code: MiniAppErrorCode.InternalError,
+      message: "Invalid host result",
+    });
+    client.dispose();
+  });
+
+  test("Firefox '*' mode latches only after valid host.ready success reply (NB-03)", async () => {
+    const mock = createMockHost({
+      origin: "https://host.example",
+      exposeAncestorOrigins: false,
+      respond: () => undefined,
+    });
+    const client = createMiniAppClient({ window: mock.window, documentId: DOC });
+
+    const r1 = client.request("host", "ready", { sdkVersion: "0.1.0" });
+    mock.deliver(
+      encodeMessage({
+        qntx: 1,
+        doc: DOC,
+        id: 1,
+        error: { code: MiniAppErrorCode.InternalError, message: "not a host" },
+      }),
+      { origin: "https://not-host.example" },
+    );
+    await expect(r1).rejects.toMatchObject({ code: MiniAppErrorCode.InternalError });
+    expect(client.getHostOrigin()).toBeUndefined();
+
+    const r2 = client.request("host", "ready", { sdkVersion: "0.1.0" });
+    mock.deliver(encodeMessage({ qntx: 1, doc: DOC, id: 2, result: { bad: true } }), {
+      origin: "https://not-host.example",
+    });
+    await expect(r2).rejects.toMatchObject({ code: MiniAppErrorCode.InternalError });
+    expect(client.getHostOrigin()).toBeUndefined();
+
+    const deepJson = `${"[".repeat(70)}1${"]".repeat(70)}`;
+    const r3 = client.request("host", "ready", { sdkVersion: "0.1.0" });
+    mock.deliver(`{"qntx":1,"doc":"${DOC}","id":3,"result":${deepJson}}`, {
+      origin: "https://not-host.example",
+    });
+    await expect(r3).rejects.toMatchObject({ code: MiniAppErrorCode.InternalError });
+    expect(client.getHostOrigin()).toBeUndefined();
+
+    await expect(client.request("nostr", "getPublicKey")).rejects.toMatchObject({
+      code: MiniAppErrorCode.Disconnected,
+    });
+
+    const r4 = client.request("host", "ready", { sdkVersion: "0.1.0" });
+    mock.deliver(
+      encodeMessage({
+        qntx: 1,
+        doc: DOC,
+        id: 5,
+        result: {
+          hostVersion: "1.0.0",
+          protocolVersion: 1,
+          platform: "web",
+          capabilities: [],
+          visibility: "visible",
+          pubkey: null,
+          host: { name: "Real Host", rdns: "org.real" },
+        },
+      }),
+      { origin: "https://real-host.example" },
+    );
+    await expect(r4).resolves.toMatchObject({ host: { name: "Real Host" } });
+    expect(client.getHostOrigin()).toBe("https://real-host.example");
+    client.dispose();
+  });
 });

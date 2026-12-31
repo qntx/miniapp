@@ -1,11 +1,19 @@
 import {
   isDottedHostname,
+  isPublicHttpsUrl,
   isSignedNostrEvent,
   MiniAppCapability,
   MiniAppPlatform,
   parseUrl,
 } from "../protocol/index.ts";
 import type { SignedNostrEvent } from "../protocol/index.ts";
+import {
+  DESC_FORBIDDEN_RE,
+  isPrivateHostName,
+  isRecord,
+  NAME_FORBIDDEN_RE,
+  ORIGIN_SHAPE_RE,
+} from "../protocol/internal.ts";
 import { computeManifestDigest } from "./jcs.ts";
 
 /** Maximum UTF-8 byte size of a manifest JSON document (64 KiB). */
@@ -84,23 +92,16 @@ export type ManifestOptions = {
 };
 
 const C = ManifestIssueCode;
-const PLATFORMS: ReadonlyArray<unknown> = Object.values(MiniAppPlatform);
-const CAPABILITIES: ReadonlyArray<unknown> = Object.values(MiniAppCapability);
+const PLATFORMS: ReadonlyArray<unknown> = /* @__PURE__ */ Object.values(MiniAppPlatform);
+const CAPABILITIES: ReadonlyArray<unknown> = /* @__PURE__ */ Object.values(MiniAppCapability);
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+$/;
-const NAME_FORBIDDEN_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-// oxlint-disable-next-line eslint/no-control-regex -- intentionally rejects C0/C1 control characters
-const DESC_FORBIDDEN_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\p{Cf}]/u;
-const ORIGIN_SHAPE_RE = /^https?:\/\/[^/?#@\\\s\p{Cc}]+\/?$/iu;
 const ENTRY_FORBIDDEN_RE = /[\\\p{Cc}]/u;
 
 const isPlatform = (value: unknown): value is MiniAppPlatform => PLATFORMS.includes(value);
 const isCapability = (value: unknown): value is MiniAppCapability => CAPABILITIES.includes(value);
 const isValidKind = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 65_535;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isUnique = (values: ReadonlyArray<unknown>): boolean =>
   new Set(values).size === values.length;
@@ -140,7 +141,12 @@ function originUrl(origin: string, opts: ManifestOptions | undefined): URL | und
   ) {
     return url;
   }
-  if (url.protocol !== "https:" || url.port !== "" || !isDottedHostname(url.hostname)) {
+  if (
+    url.protocol !== "https:" ||
+    url.port !== "" ||
+    !isDottedHostname(url.hostname) ||
+    isPrivateHostName(url.hostname)
+  ) {
     return undefined;
   }
   if (
@@ -178,7 +184,7 @@ function singleTagEquals(
   value: string,
 ): boolean {
   const matches = tags.filter((tag) => tag[0] === name);
-  return matches.length === 1 && matches[0]?.[1] === value;
+  return matches.length === 1 && matches[0]?.length === 2 && matches[0][1] === value;
 }
 
 /**
@@ -255,17 +261,19 @@ export function validateManifest(
   const { icon } = raw;
   if (typeof icon === "string") {
     const image = parseUrl(icon);
-    if (
-      image === undefined ||
-      image.username !== "" ||
-      image.password !== "" ||
-      icon.length > 2048 ||
-      (image.protocol !== "https:" && (image.protocol !== "http:" || image.origin !== site.origin))
-    ) {
+    const isDevSameOriginIcon =
+      opts?.allowDevOrigin === true &&
+      image !== undefined &&
+      icon.length <= 2048 &&
+      image.username === "" &&
+      image.password === "" &&
+      (image.protocol === "http:" || image.protocol === "https:") &&
+      image.origin === site.origin;
+    if (!isPublicHttpsUrl(icon) && !isDevSameOriginIcon) {
       issues.push({
         code: C.IconInvalid,
         path: "/icon",
-        reason: "Expected an HTTPS icon or same-site development icon",
+        reason: "Expected a public HTTPS icon or same-site development icon",
       });
     }
   } else {

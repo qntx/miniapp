@@ -40,6 +40,9 @@ const config: UserConfig = defineConfig({
     },
     sourcemap: true,
     exports: {
+      bin: {
+        "qntx-miniapp": "./src/cli.ts",
+      },
       customExports: applyPackExports,
     },
   },

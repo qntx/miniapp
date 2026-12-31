@@ -1,4 +1,5 @@
 import { HttpMethod, MiniAppErrorCode, parseUrl } from "../protocol/index.ts";
+import { hasOnlyKeys, isRecord } from "../protocol/internal.ts";
 
 /** Result of validating a miniapp `nostr.nip98Auth` request. */
 export type Nip98ValidationResult =
@@ -14,11 +15,8 @@ export type Nip98ValidationResult =
       readonly message: string;
     };
 
-const HTTP_METHOD_LIST: ReadonlyArray<HttpMethod> = Object.values(HttpMethod);
-const HEX64_RE = /^[0-9a-f]{64}$/i;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const HTTP_METHOD_LIST: ReadonlyArray<HttpMethod> = /* @__PURE__ */ Object.values(HttpMethod);
+const NIP98_HEX64_RE = /^[0-9a-f]{64}$/i;
 
 /**
  * Validate a NIP-98 HTTP Auth request against the verified miniapp origin:
@@ -32,7 +30,7 @@ export function validateNip98Request(
   params: unknown,
   verifiedOrigin: string,
 ): Nip98ValidationResult {
-  if (!isRecord(params)) {
+  if (!isRecord(params) || !hasOnlyKeys(params, ["url", "method", "payload"])) {
     return { ok: false, code: MiniAppErrorCode.InvalidParams, message: "Invalid parameters" };
   }
   const rawUrl = params["url"];
@@ -61,7 +59,7 @@ export function validateNip98Request(
       message: "Unsupported HTTP method",
     };
   }
-  if (payload !== undefined && (typeof payload !== "string" || !HEX64_RE.test(payload))) {
+  if (payload !== undefined && (typeof payload !== "string" || !NIP98_HEX64_RE.test(payload))) {
     return {
       ok: false,
       code: MiniAppErrorCode.InvalidParams,

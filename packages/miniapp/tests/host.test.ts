@@ -154,6 +154,48 @@ const makeBgFetch = (getMode: () => "ok" | "bad"): (() => Promise<ManifestFetchR
     );
 };
 
+const makePolicyFetch = (
+  getState: () => { pubkey: string; minHostVersion: string | undefined; platforms: string[] },
+): (() => Promise<ManifestFetchResult>) => {
+  return async () => {
+    const { pubkey, minHostVersion, platforms } = getState();
+    const base: Record<string, unknown> = {
+      version: 1,
+      name: "Policy App",
+      description: "Desc",
+      icon: "https://app.example/icon.png",
+      splashBackgroundColor: "#000000",
+      entry: "/start",
+      platforms,
+      requiredCapabilities: [],
+      nostrKinds: [1],
+      ...(minHostVersion === undefined ? {} : { minHostVersion }),
+    };
+    const digest = computeManifestDigest(base);
+    return Promise.resolve({
+      kind: "ok",
+      bytes: new TextEncoder().encode(
+        JSON.stringify({
+          ...base,
+          association: {
+            id: "1".repeat(64),
+            pubkey,
+            created_at: 1_700_000_000,
+            kind: ASSOCIATION_EVENT_KIND,
+            tags: [
+              ["u", "https://app.example"],
+              ["web", "https://app.example/start"],
+              ["x", digest],
+            ],
+            content: "",
+            sig: "3".repeat(128),
+          },
+        }),
+      ),
+    });
+  };
+};
+
 const matchesSignVector = (c: {
   kind: number;
   tags: string[][];
@@ -246,18 +288,102 @@ describe("origin, delivery script, and manifest loader", () => {
     expect(classifyMiniAppNavigation("https://app.example", JS_SCHEME_URL)).toStrictEqual({
       kind: "blocked",
     });
+
+    // B-02: block IPv4-mapped IPv6, trailing-dot hosts, 0.0.0.0/8, fe80::/10, CGNAT, NAT64, ULA, multicast.
+    for (const privUrl of [
+      "https://[::ffff:127.0.0.1]/",
+      "https://[::ffff:169.254.169.254]/",
+      "https://localhost./",
+      "https://printer.local./",
+      "https://0.0.0.1/",
+      "https://[fe81::1]/",
+      "https://100.100.100.100/",
+      "https://[64:ff9b::127.0.0.1]/",
+      "https://[fc00::1]/",
+      "https://[ff02::1]/",
+      "https://[::]/",
+      "https://[::1]/",
+      "https://224.0.0.1/",
+    ]) {
+      expect(isAllowedMiniAppSubframeUrl(privUrl)).toBe(false);
+      expect(classifyMiniAppNavigation("https://app.example", privUrl)).toStrictEqual({
+        kind: "blocked",
+      });
+    }
+    expect(isAllowedMiniAppSubframeUrl("https://[2606:4700:4700::1111]/")).toBe(true);
+    expect(
+      classifyMiniAppNavigation("https://app.example", "https://[2606:4700:4700::1111]/"),
+    ).toStrictEqual({ kind: "external", url: "https://[2606:4700:4700::1111]/" });
+
+    // Additional IPv4/IPv6 CIDR coverage for default private host matcher.
+    for (const privUrl of [
+      "https://10.0.0.1/",
+      "https://172.16.0.1/",
+      "https://192.168.1.1/",
+      "https://192.0.0.1/",
+      "https://192.0.2.1/",
+      "https://198.18.0.1/",
+      "https://169.254.169.254/",
+      "https://240.0.0.1/",
+      "https://2130706433/",
+      "https://0x7f000001/",
+      "https://[::ffff:0:127.0.0.1]/",
+      "https://[100::1]/",
+      "https://[fe80::1]/",
+      "https://[fec0::1]/",
+      "https://[1:2:3:4:5:6:7:8:9]/",
+    ]) {
+      expect(isAllowedMiniAppSubframeUrl(privUrl)).toBe(false);
+    }
+    expect(isAllowedMiniAppSubframeUrl("https://8.8.8.8/")).toBe(true);
+    expect(
+      isAllowedMiniAppSubframeUrl("https://1.2.3.4/", {
+        isPrivateHost: () => false,
+      }),
+    ).toBe(true);
+    expect(
+      parseMiniAppOrigin("https://app.example", {
+        isPrivateHost: (h) => h === "app.example",
+      }),
+    ).toBeUndefined();
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:4860:4860::8888]/")).toBe(true);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:4860:4860:0:0:0:0:8888]/")).toBe(true);
+    expect(isAllowedMiniAppSubframeUrl("https://[0:0:0:0:0:ffff:127.0.0.1]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[0:0:0:0:ffff:0:127.0.0.1]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[0:0:0:0:0:0:0:1]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:db8:0:0:0:0:1.2.3.4]/")).toBe(true);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:db8::999.0.0.1]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:db8:1.2.3.4::1]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:db8::zzz]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001::db8::1]/")).toBe(false);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:db8:1:2:3:4:5:6]/")).toBe(true);
+    expect(isAllowedMiniAppSubframeUrl("https://[2001:db8::1:2:3:4:5:6:7]/")).toBe(false);
+    expect(
+      parseMiniAppOrigin("https://x.example", {
+        isPrivateHost: () => false,
+      }),
+    ).toBe("https://x.example");
   });
 
   test("native delivery script escapes U+2028/U+2029 and checks location.origin", () => {
-    const script = buildNativeDeliveryScript('{"a":"\u2028\u2029"}', "https://app.example");
+    const script = buildNativeDeliveryScript(
+      '{"a":"\u2028\u2029</script>"}',
+      "https://app.example",
+    );
     expect(script).toContain(String.raw`\u2028`);
     expect(script).toContain(String.raw`\u2029`);
+    expect(script).toContain(String.raw`\u003c/script>`);
+    expect(script).not.toContain("</script>");
     expect(script).toContain("window.location.origin===");
     expect(script).toContain('new MessageEvent("message"');
     expect(MINIAPP_IFRAME_ALLOW).toContain("autoplay 'none'");
+    expect(MINIAPP_IFRAME_ALLOW).toContain("compute-pressure 'none'");
     expect(MINIAPP_IFRAME_ALLOW).toContain("encrypted-media 'none'");
     expect(MINIAPP_IFRAME_ALLOW).toContain("gamepad 'none'");
+    expect(MINIAPP_IFRAME_ALLOW).toContain("identity-credentials-get 'none'");
+    expect(MINIAPP_IFRAME_ALLOW).toContain("storage-access 'none'");
     expect(MINIAPP_IFRAME_ALLOW).toContain("web-share 'none'");
+    expect(MINIAPP_IFRAME_ALLOW).toContain("window-management 'none'");
   });
 
   test("createManifestLoader caches, refreshes, invalidates, and resolves launch URLs", async () => {
@@ -426,8 +552,230 @@ describe("createMiniAppSession", () => {
     expect(posted.length).toBeGreaterThanOrEqual(1);
     session.navigated("https://other.example/");
     expect(session.getCurrentDocumentId()).toBeUndefined();
-    expect(session.handleBack()).toBe("dispatched");
+    expect(session.getSnapshot()).toMatchObject({
+      status: "running",
+      disconnected: true,
+      backHandlerEnabled: false,
+    });
+    expect(session.handleBack()).toBe("closed");
     session.close();
+  });
+
+  test("enforces back-handler reset on reload and ready(false), key rotation, and outdated-host (B-03, NB-06)", async () => {
+    let pubkey = "2".repeat(64);
+    let minHostVersion: string | undefined;
+    let platforms: string[] = ["web"];
+    const rotated: Array<{ origin: string; prev: string; next: string; id: number }> = [];
+
+    const loader = createManifestLoader({
+      verifyEvent: () => true,
+      fetchManifest: makePolicyFetch(() => ({ pubkey, minHostVersion, platforms })),
+    });
+
+    const session = createMiniAppSession({
+      loader,
+      hostVersion: "1.0.0",
+      host: { name: "Host", rdns: "org.host" },
+      platform: "web",
+      postMessage: () => undefined,
+      onDeveloperKeyRotated: (origin, prev, next, id) => {
+        rotated.push({ origin, prev, next, id });
+      },
+    });
+    session.open("app.example");
+    await flushMicrotasks();
+
+    // Enable back handler on DOC_1, then reload into DOC_2 without enabling it.
+    session.receiveMessage(
+      encodeMessage({
+        qntx: 1,
+        doc: DOC_1,
+        id: 1,
+        provider: "host",
+        method: "ready",
+        params: { sdkVersion: "0.1.0", backHandler: true },
+      }),
+      { origin: "https://app.example", isMainFrame: true },
+    );
+    expect(session.getSnapshot()).toMatchObject({ status: "running", backHandlerEnabled: true });
+
+    session.receiveMessage(
+      encodeMessage({
+        qntx: 1,
+        doc: DOC_2,
+        id: 1,
+        provider: "host",
+        method: "ready",
+        params: { sdkVersion: "0.1.0", backHandler: false },
+      }),
+      { origin: "https://app.example", isMainFrame: true },
+    );
+    expect(session.getSnapshot()).toMatchObject({ status: "running", backHandlerEnabled: false });
+
+    // Re-enable and verify DOC_3 ready with omitted backHandler clears backHandlerEnabled.
+    session.receiveMessage(
+      encodeMessage({
+        qntx: 1,
+        doc: DOC_2,
+        id: 2,
+        provider: "host",
+        method: "setBackHandler",
+        params: { enabled: true },
+      }),
+      { origin: "https://app.example", isMainFrame: true },
+    );
+    expect(session.getSnapshot()).toMatchObject({ status: "running", backHandlerEnabled: true });
+    session.receiveMessage(
+      encodeMessage({
+        qntx: 1,
+        doc: "33333333-3333-4333-8333-333333333333",
+        id: 1,
+        provider: "host",
+        method: "ready",
+        params: { sdkVersion: "0.1.0" },
+      }),
+      { origin: "https://app.example", isMainFrame: true },
+    );
+    expect(session.handleBack()).toBe("closed");
+
+    // Re-open with cached manifest, rotate developer pubkey on background refresh.
+    pubkey = "4".repeat(64);
+    session.open("app.example");
+    await flushMicrotasks();
+    expect(session.getSnapshot().status).toBe("idle");
+    expect(rotated).toStrictEqual([
+      { origin: "https://app.example", prev: "2".repeat(64), next: "4".repeat(64), id: 2 },
+    ]);
+
+    // Platform mismatch -> outdated-host.
+    platforms = ["ios"];
+    session.open("app.example");
+    await flushMicrotasks();
+    expect(session.getSnapshot()).toMatchObject({
+      status: "unavailable",
+      reason: "outdated-host",
+    });
+
+    // minHostVersion higher than hostVersion -> outdated-host.
+    platforms = ["web"];
+    minHostVersion = "1.0.1";
+    session.open("app.example");
+    await flushMicrotasks();
+    expect(session.getSnapshot()).toMatchObject({
+      status: "unavailable",
+      reason: "outdated-host",
+    });
+
+    // Prerelease hostVersion < release minHostVersion -> outdated-host.
+    const preSession = createMiniAppSession({
+      loader,
+      hostVersion: "1.0.0-rc.1",
+      host: { name: "Host", rdns: "org.host" },
+      platform: "web",
+      postMessage: () => undefined,
+    });
+    minHostVersion = "1.0.0";
+    preSession.open("app.example");
+    await flushMicrotasks();
+    expect(preSession.getSnapshot()).toMatchObject({
+      status: "unavailable",
+      reason: "outdated-host",
+    });
+
+    // Additional SemVer and background-refresh compatibility branches.
+    const semverChecks: Array<{ host: string; min: string; expected: "running" | "unavailable" }> =
+      [
+        { host: "2.0.0", min: "1.9.9", expected: "running" },
+        { host: "1.2.0", min: "1.1.9", expected: "running" },
+        { host: "1.0.1-rc.1", min: "1.0.0", expected: "running" },
+        { host: "1.0.0-rc.1", min: "1.0.0", expected: "unavailable" },
+        { host: "1.0.0", min: "1.0.0", expected: "running" },
+        { host: "1.0.0", min: "1.0.1", expected: "unavailable" },
+        { host: "bad", min: "1.0.0", expected: "unavailable" },
+      ];
+    const statuses = await Promise.all(
+      semverChecks.map(async (check) => {
+        const checkLoader = createManifestLoader({
+          verifyEvent: () => true,
+          fetchManifest: makePolicyFetch(() => ({
+            pubkey: "2".repeat(64),
+            minHostVersion: check.min,
+            platforms: ["web"],
+          })),
+        });
+        const sv = createMiniAppSession({
+          loader: checkLoader,
+          hostVersion: check.host,
+          host: { name: "Host", rdns: "org.host" },
+          platform: "web",
+          postMessage: () => undefined,
+        });
+        sv.open("app.example");
+        await flushMicrotasks();
+        return sv.getSnapshot().status;
+      }),
+    );
+    expect(statuses).toStrictEqual(semverChecks.map((check) => check.expected));
+
+    // Background refresh becoming incompatible transitions running session to outdated-host.
+    minHostVersion = "1.0.0";
+    const bgOutdated = createMiniAppSession({
+      loader,
+      hostVersion: "1.0.0",
+      host: { name: "Host", rdns: "org.host" },
+      platform: "web",
+      postMessage: () => undefined,
+    });
+    bgOutdated.open("app.example");
+    await flushMicrotasks();
+    expect(bgOutdated.getSnapshot().status).toBe("running");
+    minHostVersion = "2.0.0";
+    bgOutdated.open("app.example");
+    await flushMicrotasks();
+    expect(bgOutdated.getSnapshot()).toMatchObject({
+      status: "unavailable",
+      reason: "outdated-host",
+    });
+
+    // Cover minimize, splash timer, restore, and minimize expiry deterministically.
+    const timers = new Map<number, () => void>();
+    let timerId = 1;
+    const mockClock = {
+      now: () => 0,
+      setTimeout: (cb: () => void) => {
+        const id = timerId++;
+        timers.set(id, cb);
+        return id;
+      },
+      clearTimeout: (handle: unknown) => {
+        timers.delete(handle as number);
+      },
+    };
+    const expired: number[] = [];
+    minHostVersion = "1.0.0";
+    const timed = createMiniAppSession({
+      loader,
+      hostVersion: "1.0.0",
+      host: { name: "Host", rdns: "org.host" },
+      platform: "web",
+      clock: mockClock,
+      postMessage: () => undefined,
+      onExpire: (id) => {
+        expired.push(id);
+      },
+    });
+    timed.open("app.example");
+    await flushMicrotasks();
+    timed.minimize();
+    expect(timed.getSnapshot()).toMatchObject({ status: "running", visibility: "minimized" });
+    timed.restore();
+    expect(timed.getSnapshot()).toMatchObject({ status: "running", visibility: "visible" });
+    timed.minimize();
+    for (const cb of timers.values()) {
+      cb();
+    }
+    expect(timed.getSnapshot().status).toBe("idle");
+    expect(expired).toHaveLength(1);
   });
 
   test("covers lifecycle edge cases, router error shapes, retired-doc cap, and broken postMessage", async () => {
@@ -466,6 +814,56 @@ describe("createMiniAppSession", () => {
       validateNip98Request({ url: "https://app.example", method: "TRACE" }, "https://app.example")
         .ok,
     ).toBe(false);
+    expect(
+      validateNip98Request(
+        { url: "https://app.example/a", method: "POST", extra: 1 },
+        "https://app.example",
+      ),
+    ).toMatchObject({ ok: false, code: MiniAppErrorCode.InvalidParams });
+    // NB-04: Blossom 24242 requires exact 2-element t, x, and expiration tags with lowercase x.
+    const hash64 = "a".repeat(64);
+    expect(
+      classifySignKind({ nostrKinds: [24242] }, 24242, [
+        ["t", "upload"],
+        ["x", hash64],
+      ]),
+    ).toBe("refuse");
+    expect(
+      classifySignKind({ nostrKinds: [24242] }, 24242, [
+        ["t", "upload", "delete"],
+        ["x", hash64],
+        ["expiration", "1700003600"],
+      ]),
+    ).toBe("refuse");
+    expect(
+      classifySignKind({ nostrKinds: [24242] }, 24242, [
+        ["t", "upload"],
+        ["x", hash64.toUpperCase()],
+        ["expiration", "1700003600"],
+      ]),
+    ).toBe("refuse");
+    expect(
+      classifySignKind({ nostrKinds: [24242] }, 24242, [
+        ["t", "upload"],
+        ["x", hash64, "extra"],
+        ["expiration", "1700003600"],
+      ]),
+    ).toBe("refuse");
+    expect(
+      classifySignKind({ nostrKinds: [24242] }, 24242, [
+        ["t", "upload"],
+        ["x", hash64],
+        ["expiration", "1700003600"],
+        ["expiration", "1700007200"],
+      ]),
+    ).toBe("refuse");
+    expect(
+      classifySignKind({ nostrKinds: [24242] }, 24242, [
+        ["t", "upload"],
+        ["x", hash64],
+        ["expiration", "1700003600"],
+      ]),
+    ).toBe("always-ask");
 
     const loader = createManifestLoader({
       verifyEvent: () => true,

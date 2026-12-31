@@ -61,6 +61,12 @@ export type MiniAppSessionDeps = {
     context: MiniAppRouterContext,
   ) => MiniAppRouteOutcome | Promise<MiniAppRouteOutcome>;
   readonly onDocumentReload?: (origin: string, instanceId: number, previousDoc: string) => void;
+  readonly onDeveloperKeyRotated?: (
+    origin: string,
+    previousPubkey: string,
+    nextPubkey: string,
+    instanceId: number,
+  ) => void;
   readonly onDispose?: (instanceId: number) => void;
   readonly onExpire?: (instanceId: number) => void;
 };
@@ -108,25 +114,6 @@ export function createMiniAppSession(deps: MiniAppSessionDeps): MiniAppSession {
   let retiredDocs: string[] = [];
   let hitTimestamps: number[] = [];
 
-  const resetDocumentState = (
-    notifyReload: boolean,
-    origin?: string,
-    instanceId?: number,
-  ): void => {
-    const previous = currentDoc;
-    if (previous !== undefined) {
-      retiredDocs.push(previous);
-      if (retiredDocs.length > RETIRED_DOCS_CAP) {
-        retiredDocs.shift();
-      }
-      if (notifyReload && origin !== undefined && instanceId !== undefined) {
-        deps.onDocumentReload?.(origin, instanceId, previous);
-      }
-    }
-    currentDoc = undefined;
-    highWater = 0;
-  };
-
   const resetAllState = (): void => {
     currentDoc = undefined;
     highWater = 0;
@@ -157,8 +144,13 @@ export function createMiniAppSession(deps: MiniAppSessionDeps): MiniAppSession {
 
   const lifecycle = createMiniAppLifecycle({
     loader: deps.loader,
+    platform: deps.platform,
+    hostVersion: deps.hostVersion,
     ...(deps.allowDevOrigin === undefined ? {} : { allowDevOrigin: deps.allowDevOrigin }),
     ...(deps.clock === undefined ? {} : { clock: deps.clock }),
+    ...(deps.onDeveloperKeyRotated === undefined
+      ? {}
+      : { onDeveloperKeyRotated: deps.onDeveloperKeyRotated }),
     onDispose(instanceId) {
       resetAllState();
       deps.onDispose?.(instanceId);
@@ -175,6 +167,28 @@ export function createMiniAppSession(deps: MiniAppSessionDeps): MiniAppSession {
       }
     },
   });
+
+  const resetDocumentState = (
+    notifyReload: boolean,
+    origin?: string,
+    instanceId?: number,
+  ): void => {
+    const previous = currentDoc;
+    if (previous !== undefined) {
+      retiredDocs.push(previous);
+      if (retiredDocs.length > RETIRED_DOCS_CAP) {
+        retiredDocs.shift();
+      }
+      if (instanceId !== undefined) {
+        lifecycle.setBackHandler(instanceId, false);
+      }
+      if (notifyReload && origin !== undefined && instanceId !== undefined) {
+        deps.onDocumentReload?.(origin, instanceId, previous);
+      }
+    }
+    currentDoc = undefined;
+    highWater = 0;
+  };
 
   const deliverReply = (
     encoded: string,
@@ -362,6 +376,8 @@ export function createMiniAppSession(deps: MiniAppSessionDeps): MiniAppSession {
     const nextOrigin = parseUrl(url)?.origin;
     if (nextOrigin !== state.site.origin) {
       resetDocumentState(true, state.site.origin, state.instanceId);
+      lifecycle.setBackHandler(state.instanceId, false);
+      lifecycle.markDisconnected(state.instanceId);
     }
   }
 

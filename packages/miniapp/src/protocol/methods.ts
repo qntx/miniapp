@@ -15,6 +15,15 @@ import type {
   WeblnInfo,
 } from "./constants.ts";
 import type { MiniAppRequest } from "./envelope.ts";
+import {
+  DESC_FORBIDDEN_RE,
+  exactKeys,
+  hasOnlyKeys,
+  HEX128_RE,
+  HEX64_RE,
+  isRecord,
+  NAME_FORBIDDEN_RE,
+} from "./internal.ts";
 import { isPublicHttpsUrl, parseUrl } from "./url.ts";
 
 /** Known host provider method names. */
@@ -76,8 +85,6 @@ export type ReadyResult = {
   readonly host: HostInfo;
 };
 
-const HEX64_RE = /^[a-f\d]{64}$/i;
-const HEX128_RE = /^[a-f\d]{128}$/i;
 const PATH_RE = /^\/(?!\/)[^\\\p{Cc}]*$/u;
 const NPUB_RE = /^(?:npub|nprofile)1[02-9ac-hj-np-z]{6,}$/i;
 const NEVENT_RE = /^(?:note|nevent|naddr)1[02-9ac-hj-np-z]{6,}$/i;
@@ -87,21 +94,10 @@ const MAX_TAG_ITEM_LENGTH = 1024;
 const MAX_CONTENT_LENGTH = 128 * 1024;
 const MAX_MEMO_LENGTH = 640;
 
-const PLATFORMS: ReadonlyArray<unknown> = Object.values(MiniAppPlatform);
-const VISIBILITIES: ReadonlyArray<unknown> = Object.values(MiniAppVisibility);
-const CAPABILITIES: ReadonlyArray<unknown> = Object.values(MiniAppCapability);
-const HTTP_METHODS: ReadonlyArray<unknown> = Object.values(HttpMethod);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const hasOnlyKeys = (value: Record<string, unknown>, allowed: ReadonlyArray<string>): boolean =>
-  Object.keys(value).every((key) => allowed.includes(key));
-
-const exactKeys = (value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean => {
-  const own = Object.keys(value);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-};
+const PLATFORMS: ReadonlyArray<unknown> = /* @__PURE__ */ Object.values(MiniAppPlatform);
+const VISIBILITIES: ReadonlyArray<unknown> = /* @__PURE__ */ Object.values(MiniAppVisibility);
+const CAPABILITIES: ReadonlyArray<unknown> = /* @__PURE__ */ Object.values(MiniAppCapability);
+const HTTP_METHODS: ReadonlyArray<unknown> = /* @__PURE__ */ Object.values(HttpMethod);
 
 const isOptionalPath = (value: unknown): boolean =>
   value === undefined || (typeof value === "string" && value.length <= 512 && PATH_RE.test(value));
@@ -368,9 +364,13 @@ function validateHostParams(method: string, params: unknown): boolean {
         isRecord(params) &&
         hasOnlyKeys(params, ["title", "body", "path"]) &&
         typeof params["title"] === "string" &&
-        params["title"].length > 0 &&
+        params["title"].trim().length > 0 &&
         params["title"].length <= 80 &&
-        isOptionalString(params["body"], 240) &&
+        !NAME_FORBIDDEN_RE.test(params["title"]) &&
+        (params["body"] === undefined ||
+          (typeof params["body"] === "string" &&
+            params["body"].length <= 240 &&
+            !DESC_FORBIDDEN_RE.test(params["body"]))) &&
         isOptionalPath(params["path"])
       );
     default:

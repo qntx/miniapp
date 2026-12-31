@@ -18,11 +18,16 @@
     { "kind": 30402, "tags": [["d", "item-1"]], "expected": "ask-once" },
     { "kind": 23333, "tags": [], "expected": "ask-once" },
     { "kind": 25050, "tags": [], "expected": "ask-once" },
-    { "kind": 24242, "tags": [["t", "upload"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "always-ask" },
-    { "kind": 24242, "tags": [["t", "delete"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "refuse" },
-    { "kind": 24242, "tags": [["t", "get"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "refuse" },
-    { "kind": 24242, "tags": [["t", "list"]], "expected": "refuse" },
-    { "kind": 24242, "tags": [["t", "upload"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ["expiration", "1700003600"]], "expected": "always-ask" },
+    { "kind": 24242, "tags": [["t", "upload"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ["expiration", "not-a-timestamp"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload", "delete"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ["expiration", "1700003600"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "extra"], ["expiration", "1700003600"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload"], ["x", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], ["expiration", "1700003600"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "delete"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ["expiration", "1700003600"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "get"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ["expiration", "1700003600"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "list"], ["expiration", "1700003600"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload"], ["expiration", "1700003600"]], "expected": "refuse" },
     { "kind": 0, "tags": [], "expected": "always-ask" },
     { "kind": 3, "tags": [], "expected": "always-ask" },
     { "kind": 5, "tags": [], "expected": "always-ask" },
@@ -54,6 +59,14 @@
     { "url": "http://localhost:3000/widget", "allowDev": false, "allowed": false },
     { "url": "http://localhost:3000/widget", "allowDev": true, "allowed": true },
     { "url": "https://127.0.0.1/secret", "allowDev": false, "allowed": false },
+    { "url": "https://[::ffff:127.0.0.1]/", "allowDev": false, "allowed": false },
+    { "url": "https://[::ffff:169.254.169.254]/", "allowDev": false, "allowed": false },
+    { "url": "https://localhost./", "allowDev": false, "allowed": false },
+    { "url": "https://printer.local./", "allowDev": false, "allowed": false },
+    { "url": "https://0.0.0.1/", "allowDev": false, "allowed": false },
+    { "url": "https://[fe81::1]/", "allowDev": false, "allowed": false },
+    { "url": "https://100.100.100.100/", "allowDev": false, "allowed": false },
+    { "url": "https://[2606:4700:4700::1111]/", "allowDev": false, "allowed": true },
     { "url": "javascript:alert(1)", "allowDev": false, "allowed": false },
     { "url": "data:text/html,hi", "allowDev": false, "allowed": false }
   ],
@@ -114,6 +127,13 @@
       "origin": "https://app.example",
       "ok": false,
       "code": 4100
+    },
+    {
+      "name": "extra parameter rejected",
+      "params": { "url": "https://app.example/auth", "method": "POST", "extra": true },
+      "origin": "https://app.example",
+      "ok": false,
+      "code": -32602
     }
   ]
 }

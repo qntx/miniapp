@@ -35,10 +35,10 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 // Each budget is the gzip size measured on the latest build rounded up to the next 1024 B.
 const ENTRIES = [
   { name: "index", entry: "src/index.ts", budget: 5120 },
-  { name: "protocol", entry: "src/protocol/index.ts", budget: 5120 },
-  { name: "manifest", entry: "src/manifest/index.ts", budget: 5120 },
-  { name: "host", entry: "src/host/index.ts", budget: 11264 },
-  { name: "testing", entry: "src/testing/index.ts", budget: 4096 },
+  { name: "protocol", entry: "src/protocol/index.ts", budget: 6144 },
+  { name: "manifest", entry: "src/manifest/index.ts", budget: 6144 },
+  { name: "host", entry: "src/host/index.ts", budget: 12288 },
+  { name: "testing", entry: "src/testing/index.ts", budget: 5120 },
 ] as const;
 
 const FORBIDDEN_ROOT_INPUT = /(^|\/)src\/(host|manifest|testing|validate)\/|(^|\/)src\/cli\.ts$/;

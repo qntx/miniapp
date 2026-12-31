@@ -106,7 +106,7 @@ type ManifestOptions = {
 };
 
 // @public
-export const MINIAPP_IFRAME_ALLOW: "accelerometer 'none'; autoplay 'none'; bluetooth 'none'; browsing-topics 'none'; camera 'none'; clipboard-read 'none'; clipboard-write 'none'; display-capture 'none'; encrypted-media 'none'; fullscreen 'none'; gamepad 'none'; geolocation 'none'; gyroscope 'none'; hid 'none'; idle-detection 'none'; local-fonts 'none'; magnetometer 'none'; microphone 'none'; midi 'none'; payment 'none'; picture-in-picture 'none'; publickey-credentials-create 'none'; publickey-credentials-get 'none'; screen-wake-lock 'none'; serial 'none'; usb 'none'; web-share 'none'; xr-spatial-tracking 'none'";
+export const MINIAPP_IFRAME_ALLOW: "accelerometer 'none'; autoplay 'none'; bluetooth 'none'; browsing-topics 'none'; camera 'none'; clipboard-read 'none'; clipboard-write 'none'; compute-pressure 'none'; display-capture 'none'; encrypted-media 'none'; fullscreen 'none'; gamepad 'none'; geolocation 'none'; gyroscope 'none'; hid 'none'; identity-credentials-get 'none'; idle-detection 'none'; local-fonts 'none'; magnetometer 'none'; microphone 'none'; midi 'none'; payment 'none'; picture-in-picture 'none'; publickey-credentials-create 'none'; publickey-credentials-get 'none'; screen-wake-lock 'none'; serial 'none'; storage-access 'none'; usb 'none'; web-share 'none'; window-management 'none'; xr-spatial-tracking 'none'";
 
 // @public
 export const MINIAPP_MINIMIZE_EXPIRY_MS: number;
@@ -187,8 +187,11 @@ export type MiniAppLifecycle = {
 export type MiniAppLifecycleDeps = {
     readonly loader: ManifestLoader;
     readonly allowDevOrigin?: boolean;
+    readonly platform?: MiniAppPlatform;
+    readonly hostVersion?: string;
     readonly clock?: MiniAppClock;
     readonly onNotify?: (event: MiniAppEventMessage, origin: string, instanceId: number) => void;
+    readonly onDeveloperKeyRotated?: (origin: string, previousPubkey: string, nextPubkey: string, instanceId: number) => void;
     readonly onDispose?: (instanceId: number) => void;
     readonly onExpire?: (instanceId: number) => void;
 };
@@ -283,6 +286,7 @@ export type MiniAppSessionDeps = {
     readonly postMessage: (encoded: string, targetOrigin: string, instanceId: number) => void;
     readonly onRequest?: (context: MiniAppRouterContext) => MiniAppRouteOutcome | Promise<MiniAppRouteOutcome>;
     readonly onDocumentReload?: (origin: string, instanceId: number, previousDoc: string) => void;
+    readonly onDeveloperKeyRotated?: (origin: string, previousPubkey: string, nextPubkey: string, instanceId: number) => void;
     readonly onDispose?: (instanceId: number) => void;
     readonly onExpire?: (instanceId: number) => void;
 };

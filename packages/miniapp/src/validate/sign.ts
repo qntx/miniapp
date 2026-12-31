@@ -6,6 +6,7 @@ import {
 import type { ManifestOptions } from "../manifest/index.ts";
 import { parseUrl } from "../protocol/index.ts";
 import type { SignedNostrEvent, UnsignedNostrEvent } from "../protocol/index.ts";
+import { isRecord } from "../protocol/internal.ts";
 import { loadDefaultVerifyEvent } from "./validate.ts";
 
 /** Options for `signManifest`. */
@@ -24,9 +25,6 @@ type NostrCoreModule = {
   finalizeEvent: (event: UnsignedNostrEvent, secretKey: Uint8Array) => SignedNostrEvent;
   hexToBytes: (hex: string) => Uint8Array;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 async function loadSigner(
   secretKeyHex: string,
@@ -73,12 +71,8 @@ export async function signManifest(
     throw new TypeError("Manifest entry origin does not match site origin");
   }
 
-  const unsignedManifest: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    if (key !== "association") {
-      unsignedManifest[key] = value;
-    }
-  }
+  const unsignedEntries = Object.entries(raw).filter(([key]) => key !== "association");
+  const unsignedManifest = Object.fromEntries(unsignedEntries);
   const digest = computeManifestDigest(unsignedManifest);
   const signEvent =
     options.signEvent ??
@@ -98,7 +92,8 @@ export async function signManifest(
     content: "",
   });
 
-  const signedJson = `${JSON.stringify({ ...unsignedManifest, association }, null, 2)}\n`;
+  const signedObject = Object.fromEntries([...unsignedEntries, ["association", association]]);
+  const signedJson = `${JSON.stringify(signedObject, null, 2)}\n`;
   const verifyEvent = options.verifyEvent ?? (await loadDefaultVerifyEvent());
   const verified = validateManifest(signedJson, site.origin, verifyEvent, options);
   if (!verified.ok) {

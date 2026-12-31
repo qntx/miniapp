@@ -14,11 +14,11 @@ description: Provider method signatures, host events, and error codes for v1.
 | `composeNote`         | `{ content, path? }`                          | `{ status: "posted", eventId }` or `{ status: "cancelled" }`                                                   |
 | `viewProfile`         | `{ target }` (hex or `npub`/`nprofile`)       | `{ opened: true }`                                                                                             |
 | `viewEvent`           | `{ target }` (hex or `note`/`nevent`/`naddr`) | `{ opened: true }`                                                                                             |
-| `requestNotification` | `{ title, body?, path? }`                     | `{ sent: true }`                                                                                               |
+| `requestNotification` | `{ title, body?, path? }` (no BiDi/controls)  | `{ sent: true }`                                                                                               |
 
 ## Nostr provider (`provider: "nostr"`)
 
-Deprecated NIP-04 (`nip04.encrypt`, `nip04.decrypt`) is removed from both the protocol and `window.nostr`.
+Deprecated NIP-04 (`nip04.encrypt`, `nip04.decrypt`) is removed from both the protocol and `window.nostr`. NIP-01 hex identifiers (`id`, `pubkey`, `sig`) require strict lowercase hex.
 
 | Method          | Params                               | Result                      |
 | --------------- | ------------------------------------ | --------------------------- |
