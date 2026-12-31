@@ -162,6 +162,25 @@ describe("validate and sign CLI", () => {
       await expect(
         signManifest(JSON.stringify(BASE_MANIFEST), "https://app.example", { secretKeyHex: "bad" }),
       ).rejects.toThrow("64-character hex");
+
+      // B-01: signManifest preserves top-level __proto__ in JCS digest and catches tampering.
+      const withProtoJson = JSON.stringify(BASE_MANIFEST).replace(
+        /\}$/,
+        ',"__proto__":{"role":"v1"}}',
+      );
+      const signedProto = await signManifest(withProtoJson, "https://app.example", {
+        secretKeyHex: SYNTHETIC_SK,
+        createdAt: 1_700_000_000,
+      });
+      const protoFile = join(dir, "proto.json");
+      writeFileSync(protoFile, signedProto);
+      const protoValidated = await validateManifestFile(protoFile, "https://app.example");
+      expect(protoValidated.ok).toBe(true);
+      expect(signedProto).toContain('"__proto__"');
+      const tamperedProtoFile = join(dir, "proto-tampered.json");
+      writeFileSync(tamperedProtoFile, signedProto.replace('"role": "v1"', '"role": "evil"'));
+      const tamperedProtoRes = await validateManifestFile(tamperedProtoFile, "https://app.example");
+      expect(tamperedProtoRes.ok).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

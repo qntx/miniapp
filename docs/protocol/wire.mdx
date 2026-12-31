@@ -27,7 +27,7 @@ Every message is a JSON string carrying `"qntx": 1` and an exact key set. Extra 
 
 ## Size limit and binary codec
 
-Requests exceeding `131_072` UTF-8 bytes (128 KiB) are dropped before `JSON.parse`. Lone surrogates count as 3 UTF-8 bytes (`U+FFFD`). `{ "__bytes": "<even-hex>" }` revives deeply back into `Uint8Array`.
+Requests exceeding `131_072` UTF-8 bytes (128 KiB) are dropped before `JSON.parse`. Lone surrogates count as 3 UTF-8 bytes (`U+FFFD`). `{ "__bytes": "<even-hex>" }` revives deeply back into `Uint8Array` with a maximum nesting depth of `64` (`RangeError` above depth `64`; the browser client rejects malformed replies with `-32603 InternalError` and drops malformed events).
 
 ## Replies and events
 
@@ -40,6 +40,7 @@ Wire error parsing accepts any `Number.isSafeInteger(code)` so implementation-de
 ## Host origin latching
 
 - **Chromium, Electron (`app://`, `tauri://`), Safari/WKWebView, Android WebView:** read `location.ancestorOrigins[0]`, verify `isExactHostOrigin` (and explicit allowlist membership if provided), and latch immediately.
-- **Firefox (no `ancestorOrigins`):** with explicit `allowedHostOrigins`, fan out pre-latch messages only to `https?://` entries and latch on the first valid reply; with default `"*"`, allow only the secret-free `host.ready` handshake to post to `"*"` and latch permanently on its first valid reply.
+- **Firefox (no `ancestorOrigins`):** with explicit `allowedHostOrigins`, fan out pre-latch messages only to `https?://` entries and latch on the first valid reply; with default `"*"`, allow only the secret-free `host.ready` handshake to post to `"*"` and latch permanently only after receiving a non-error reply whose payload passes `validateMethodResult("host", "ready", result)`.
+- **Origin syntax (`isExactHostOrigin`):** rejects non-host schemes (`ws:`, `wss:`, `ftp:`, `file:`, `blob:`, `data:`, `javascript:`, `about:`, `mailto:`, `tel:`) and requires custom-scheme hosts to be `"localhost"` or valid DNS labels (rejecting numeric IPv4 octets and empty labels).
 - **Non-embedded top-level tabs:** fail immediately with `4900 Disconnected`.
 - **Native WebView receive check:** require `event.source === null && event.origin === window.location.origin`.

@@ -114,6 +114,52 @@ describe("SHA-256 and RFC 8785 JCS", () => {
     expect(canonicalizeJson({ z: 1, a: undefined })).toBe('{"z":1}');
     expect(() => canonicalizeJson(Number.NaN)).toThrow(TypeError);
     expect(() => canonicalizeJson(Symbol("x"))).toThrow(TypeError);
+    // NB-02: reject sparse arrays, non-plain objects, and excessive depth; accept null-prototype objects.
+    const sparse: unknown[] = [];
+    sparse[2] = 1;
+    expect(() => canonicalizeJson(sparse)).toThrow(TypeError);
+    expect(() => canonicalizeJson(new Date(0))).toThrow(TypeError);
+    expect(() => canonicalizeJson(new Uint8Array([1, 2]))).toThrow(TypeError);
+    expect(() => canonicalizeJson(new Map())).toThrow(TypeError);
+    expect(() => canonicalizeJson(new Set())).toThrow(TypeError);
+    const nullProto = Object.create(null) as Record<string, unknown>;
+    nullProto["a"] = 1;
+    expect(canonicalizeJson(nullProto)).toBe('{"a":1}');
+    let depth64: unknown = 1;
+    for (let i = 0; i < 64; i += 1) {
+      depth64 = [depth64];
+    }
+    expect(canonicalizeJson(depth64)).toContain("1");
+    expect(() => canonicalizeJson([depth64])).toThrow(RangeError);
+  });
+
+  test("preserves top-level __proto__ in computeManifestDigest and fails validateManifest on tamper", async () => {
+    const valid = makeManifest();
+    const tampered = valid.json.replace(
+      /\}$/,
+      ',"__proto__":{"injected":true,"extraCaps":["webln"]}}',
+    );
+    const rawTampered = JSON.parse(tampered) as Record<string, unknown>;
+    expect(computeManifestDigest(rawTampered)).not.toBe(valid.digest);
+    expect(validateManifest(tampered, "https://app.example", () => true)).toMatchObject({
+      ok: false,
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: ManifestIssueCode.AssociationDigestMismatch }),
+      ]),
+    });
+
+    await fc.assert(
+      fc.property(fc.string({ minLength: 1, maxLength: 32 }), (payload) => {
+        const base = makeManifest();
+        const withProto = base.json.replace(
+          /\}$/,
+          `,"__proto__":${JSON.stringify({ extra: payload })}}`,
+        );
+        const parsed = JSON.parse(withProto) as Record<string, unknown>;
+        expect(computeManifestDigest(parsed)).not.toBe(base.digest);
+      }),
+      { numRuns: 25 },
+    );
   });
 });
 
@@ -243,5 +289,59 @@ describe("validateManifest", () => {
     expect(validateManifest(slashEntry.json, "https://app.example", () => true).ok).toBe(false);
     const badRelEntry = makeManifest({ entry: "not-a-url" });
     expect(validateManifest(badRelEntry.json, "https://app.example", () => true).ok).toBe(false);
+
+    // B-02: reject private suffix origins and private/loopback icon URLs unless dev same-origin.
+    for (const privOrigin of [
+      "https://app.local",
+      "https://app.localhost",
+      "https://app.internal",
+      "https://app.home.arpa",
+      "https://app.onion",
+    ]) {
+      const m = makeManifest({}, privOrigin);
+      expect(validateManifest(m.json, privOrigin, () => true)).toMatchObject({
+        ok: false,
+        issues: expect.arrayContaining([
+          expect.objectContaining({ code: ManifestIssueCode.InvalidOrigin }),
+        ]),
+      });
+    }
+    for (const badIcon of [
+      "https://127.0.0.1:8080/ssrf.png",
+      "https://[::ffff:127.0.0.1]/i.png",
+      "https://app.local/i.png",
+      "https://localhost./i.png",
+    ]) {
+      const m = makeManifest({ icon: badIcon });
+      expect(validateManifest(m.json, "https://app.example", () => true)).toMatchObject({
+        ok: false,
+        issues: expect.arrayContaining([
+          expect.objectContaining({ code: ManifestIssueCode.IconInvalid }),
+        ]),
+      });
+    }
+    const devIcon = makeManifest({ icon: "http://localhost:5173/i.png" }, "http://localhost:5173");
+    expect(
+      validateManifest(devIcon.json, "http://localhost:5173", () => true, { allowDevOrigin: true })
+        .ok,
+    ).toBe(true);
+
+    // NB-04: reject association tags with extra elements.
+    const extraTagEl = JSON.parse(valid.json) as { association: { tags: string[][] } };
+    extraTagEl.association.tags = [
+      ["u", "https://app.example", "extra"],
+      ["web", "https://app.example/start", "extra"],
+      ["x", valid.digest, "extra"],
+    ];
+    expect(
+      validateManifest(JSON.stringify(extraTagEl), "https://app.example", () => true),
+    ).toMatchObject({
+      ok: false,
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: ManifestIssueCode.AssociationOriginMismatch }),
+        expect.objectContaining({ code: ManifestIssueCode.AssociationWebMismatch }),
+        expect.objectContaining({ code: ManifestIssueCode.AssociationDigestMismatch }),
+      ]),
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { isDottedHostname, parseUrl } from "../protocol/index.ts";
+import { isPrivateHostName, ORIGIN_SHAPE_RE } from "../protocol/internal.ts";
 
 /** Options for host-side miniapp origin validation (no bundled `tldts` dependency). */
 export type ParseMiniAppOriginOptions = {
@@ -27,13 +28,8 @@ export type MiniAppNavigationDecision =
   | { readonly kind: "external"; readonly url: string }
   | { readonly kind: "blocked" };
 
-const ORIGIN_SHAPE_RE = /^https?:\/\/[^/?#@\\\s\p{Cc}]+\/?$/iu;
 const DEV_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/i;
-const DEFAULT_PRIVATE_HOST_RE =
-  /^(?:localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[::1?\]|\[fc[0-9a-f]{2}:.*\]|\[fd[0-9a-f]{2}:.*\]|\[fe80:.*\])$|(?:^|\.)(?:local|localhost|internal|home\.arpa|onion)$/i;
 const NOSTR_URI_RE = /^nostr:(?:npub|nprofile|note|nevent|naddr)1[02-9ac-hj-np-z]{6,}$/i;
-
-const defaultIsPrivateHost = (hostname: string): boolean => DEFAULT_PRIVATE_HOST_RE.test(hostname);
 
 function matchesSuffix(hostname: string, list: ReadonlyArray<string> | undefined): boolean {
   if (list === undefined || list.length === 0) {
@@ -75,7 +71,7 @@ export function parseMiniAppOrigin(
   if (options?.allowDevOrigin === true && DEV_ORIGIN_RE.test(raw)) {
     return url.origin;
   }
-  const isPrivateHost = options?.isPrivateHost ?? defaultIsPrivateHost;
+  const isPrivateHost = options?.isPrivateHost ?? isPrivateHostName;
   if (
     url.protocol !== "https:" ||
     url.port !== "" ||
@@ -108,7 +104,7 @@ export function classifyMiniAppNavigation(
   if (url.origin === origin) {
     return { kind: "same-origin", url: url.href };
   }
-  const isPrivateHost = options?.isPrivateHost ?? defaultIsPrivateHost;
+  const isPrivateHost = options?.isPrivateHost ?? isPrivateHostName;
   if (url.protocol === "https:" && !isPrivateHost(url.hostname)) {
     return { kind: "external", url: url.href };
   }
@@ -128,9 +124,7 @@ export function isAllowedMiniAppSubframeUrl(
   }
   const allowDevOrigin = typeof options === "boolean" ? options : options?.allowDevOrigin === true;
   const isPrivateHost =
-    typeof options === "object"
-      ? (options.isPrivateHost ?? defaultIsPrivateHost)
-      : defaultIsPrivateHost;
+    typeof options === "object" ? (options.isPrivateHost ?? isPrivateHostName) : isPrivateHostName;
   const url = canonicalHttpUrl(target);
   if (url === undefined) {
     return false;

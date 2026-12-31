@@ -1,5 +1,5 @@
 import { MINIAPP_PROTOCOL_VERSION, MiniAppVisibility } from "../protocol/index.ts";
-import type { MiniAppEventMessage } from "../protocol/index.ts";
+import type { MiniAppEventMessage, MiniAppPlatform } from "../protocol/index.ts";
 import { resolveMiniAppLaunchUrl } from "./manifest-loader.ts";
 import type { ManifestLoader, ManifestLoadResult, VerifiedMiniApp } from "./manifest-loader.ts";
 
@@ -55,8 +55,16 @@ export type MiniAppState =
 export type MiniAppLifecycleDeps = {
   readonly loader: ManifestLoader;
   readonly allowDevOrigin?: boolean;
+  readonly platform?: MiniAppPlatform;
+  readonly hostVersion?: string;
   readonly clock?: MiniAppClock;
   readonly onNotify?: (event: MiniAppEventMessage, origin: string, instanceId: number) => void;
+  readonly onDeveloperKeyRotated?: (
+    origin: string,
+    previousPubkey: string,
+    nextPubkey: string,
+    instanceId: number,
+  ) => void;
   readonly onDispose?: (instanceId: number) => void;
   readonly onExpire?: (instanceId: number) => void;
 };
@@ -75,8 +83,57 @@ export type MiniAppLifecycle = {
   readonly close: () => void;
 };
 
-const IDLE_STATE: MiniAppState = Object.freeze({ status: "idle" });
+const IDLE_STATE: MiniAppState = /* @__PURE__ */ Object.freeze({ status: "idle" });
 const DEV_HOST_RE = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+const SEMVER_PARTS_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+function parseSemver(version: string):
+  | {
+      readonly major: number;
+      readonly minor: number;
+      readonly patch: number;
+      readonly hasPrerelease: boolean;
+    }
+  | undefined {
+  const match = SEMVER_PARTS_RE.exec(version);
+  if (match === null) {
+    return undefined;
+  }
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    hasPrerelease: match[4] !== undefined,
+  };
+}
+
+function isHostCompatible(
+  site: VerifiedMiniApp,
+  platform: MiniAppPlatform | undefined,
+  hostVersion: string | undefined,
+): boolean {
+  if (platform !== undefined && !site.platforms.includes(platform)) {
+    return false;
+  }
+  if (site.minHostVersion === undefined || hostVersion === undefined) {
+    return true;
+  }
+  const actual = parseSemver(hostVersion);
+  const required = parseSemver(site.minHostVersion);
+  if (actual === undefined || required === undefined) {
+    return false;
+  }
+  if (actual.major !== required.major) {
+    return actual.major > required.major;
+  }
+  if (actual.minor !== required.minor) {
+    return actual.minor > required.minor;
+  }
+  if (actual.patch !== required.patch) {
+    return actual.patch > required.patch;
+  }
+  return !actual.hasPrerelease;
+}
 
 const defaultClock: MiniAppClock = {
   now: () => Date.now(),
@@ -177,6 +234,25 @@ export function createMiniAppLifecycle(deps: MiniAppLifecycleDeps): MiniAppLifec
       return;
     }
     if (result.status === "verified") {
+      if (result.developerPubkey !== state.site.developerPubkey) {
+        const previousPubkey = state.site.developerPubkey;
+        clearTimers();
+        deps.onDispose?.(instanceId);
+        setState(IDLE_STATE);
+        deps.onDeveloperKeyRotated?.(
+          result.origin,
+          previousPubkey,
+          result.developerPubkey,
+          instanceId,
+        );
+        return;
+      }
+      if (!isHostCompatible(result, deps.platform, deps.hostVersion)) {
+        clearTimers();
+        deps.onDispose?.(instanceId);
+        setState({ status: "unavailable", host, reason: "outdated-host" });
+        return;
+      }
       setState({ ...state, site: result });
       return;
     }
@@ -201,6 +277,10 @@ export function createMiniAppLifecycle(deps: MiniAppLifecycleDeps): MiniAppLifec
       return;
     }
     if (result.status === "verified") {
+      if (!isHostCompatible(result, deps.platform, deps.hostVersion)) {
+        setState({ status: "unavailable", host, reason: "outdated-host" });
+        return;
+      }
       setState({
         status: "running",
         instanceId,
@@ -222,7 +302,10 @@ export function createMiniAppLifecycle(deps: MiniAppLifecycleDeps): MiniAppLifec
     const instanceId = nextInstanceId++;
     const origin = candidateOrigin(host, allowDevOrigin);
     const launch = deps.loader.open(origin);
-    if (launch.cached !== undefined) {
+    if (
+      launch.cached !== undefined &&
+      isHostCompatible(launch.cached, deps.platform, deps.hostVersion)
+    ) {
       const site = launch.cached;
       setState({
         status: "running",
@@ -250,12 +333,16 @@ export function createMiniAppLifecycle(deps: MiniAppLifecycleDeps): MiniAppLifec
     setState({
       ...state,
       splashVisible: false,
-      backHandlerEnabled: backHandler === true ? true : state.backHandlerEnabled,
+      backHandlerEnabled: backHandler === true,
     });
   }
 
   function setBackHandler(instanceId: number, enabled: boolean): void {
-    if (state.status !== "running" || state.instanceId !== instanceId) {
+    if (
+      state.status !== "running" ||
+      state.instanceId !== instanceId ||
+      state.backHandlerEnabled === enabled
+    ) {
       return;
     }
     setState({ ...state, backHandlerEnabled: enabled });

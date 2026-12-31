@@ -22,7 +22,7 @@
     "directory": "packages/miniapp"
   },
   "bin": {
-    "miniapp": "./dist/cli.mjs"
+    "qntx-miniapp": "./dist/cli.mjs"
   },
   "files": [
     "dist",

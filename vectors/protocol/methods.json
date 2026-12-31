@@ -10,6 +10,13 @@
     { "value": "app://meowl:8080", "valid": true },
     { "value": "app://meowl:0", "valid": false },
     { "value": "app://meowl:70000", "valid": false },
+    { "value": "javascript://host.example", "valid": false },
+    { "value": "data://host.example", "valid": false },
+    { "value": "blob://host.example", "valid": false },
+    { "value": "file://localhost", "valid": false },
+    { "value": "ws://host.example:80", "valid": false },
+    { "value": "app://999.999.999.999", "valid": false },
+    { "value": "app://a..b", "valid": false },
     { "value": "https://host.example/", "valid": false },
     { "value": "https://host.example/path", "valid": false },
     { "value": "https://user:pass@host.example", "valid": false },
@@ -93,6 +100,20 @@
       "method": "keysend",
       "params": {},
       "expected": "unsupported-method"
+    },
+    {
+      "name": "nostr.nip44.encrypt rejects uppercase pubkey hex",
+      "provider": "nostr",
+      "method": "nip44.encrypt",
+      "params": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "hello"],
+      "expected": "invalid-params"
+    },
+    {
+      "name": "host.requestNotification rejects BiDi RLO in title",
+      "provider": "host",
+      "method": "requestNotification",
+      "params": { "title": "Alert\u202eFake" },
+      "expected": "invalid-params"
     }
   ]
 }

@@ -1,5 +1,6 @@
 import {
   DEFAULT_REQUEST_TIMEOUT_MS_INTERNAL,
+  DOC_RE,
   MiniAppErrorCode,
   createDocumentId,
   encodeMessage,
@@ -92,7 +93,6 @@ type PendingEntry = {
   ) => void;
 };
 
-const DOC_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const HTTP_ORIGIN_RE = /^https?:\/\//i;
 
 const windowDocs = new WeakMap<MessageWindow, string>();
@@ -226,7 +226,12 @@ export function createMiniAppClient(options: MiniAppClientOptions = {}): MiniApp
       if (native === undefined && latchedOrigin === undefined) {
         return;
       }
-      const revivedData = reviveBytes(reply.data);
+      let revivedData: unknown;
+      try {
+        revivedData = reviveBytes(reply.data);
+      } catch {
+        return;
+      }
       if (!validateEventData(reply.event, revivedData)) {
         return;
       }
@@ -246,21 +251,44 @@ export function createMiniAppClient(options: MiniAppClientOptions = {}): MiniApp
       return;
     }
 
-    if (native === undefined && latchedOrigin === undefined) {
-      if (
-        explicitOrigins === undefined &&
-        (entry.provider !== "host" || entry.method !== "ready")
-      ) {
+    const needsLatch = native === undefined && latchedOrigin === undefined;
+    if (
+      needsLatch &&
+      explicitOrigins === undefined &&
+      (entry.provider !== "host" || entry.method !== "ready")
+    ) {
+      return;
+    }
+
+    if ("error" in reply) {
+      if (needsLatch && explicitOrigins !== undefined) {
+        latchedOrigin = origin;
+      }
+      entry.finish({ error: reply.error });
+      return;
+    }
+
+    let revivedResult: unknown;
+    try {
+      revivedResult = reviveBytes(reply.result);
+    } catch {
+      entry.finish({
+        error: { code: MiniAppErrorCode.InternalError, message: "Invalid host result" },
+      });
+      return;
+    }
+
+    if (needsLatch) {
+      if (explicitOrigins === undefined && !validateMethodResult("host", "ready", revivedResult)) {
+        entry.finish({
+          error: { code: MiniAppErrorCode.InternalError, message: "Invalid host result" },
+        });
         return;
       }
       latchedOrigin = origin;
     }
 
-    if ("error" in reply) {
-      entry.finish({ error: reply.error });
-    } else {
-      entry.finish({ result: reviveBytes(reply.result) });
-    }
+    entry.finish({ result: revivedResult });
   };
 
   target.addEventListener("message", receive);

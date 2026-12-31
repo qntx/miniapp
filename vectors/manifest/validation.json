@@ -61,6 +61,34 @@
       "input": "{\"version\":1,\"name\":\"Example App\",\"description\":\"Hi\\u0007Bell\",\"icon\":\"https://app.example/icon.png\",\"splashBackgroundColor\":\"#112233\",\"entry\":\"/start\",\"platforms\":[\"web\",\"ios\"],\"requiredCapabilities\":[\"nostr:identity\",\"nostr:sign\",\"webln\"],\"nostrKinds\":[1,30078],\"minHostVersion\":\"1.0.0\",\"ageRating\":\"12+\",\"association\":{\"kind\":27236,\"tags\":[[\"u\",\"https://app.example\"],[\"web\",\"https://app.example/start\"],[\"x\",\"97b5df5a069efc11b5dc8a1441fd9468c131b484cc41235a182c47dc28c24d36\"]],\"content\":\"\",\"created_at\":1700000000,\"pubkey\":\"9540256114443d1f06c6f42773a0d7c49b9e7fe9f34dc9ca670366d64483408f\",\"id\":\"bed3713cc5a977a6a05e9a64d15ef2782d5c7ca90da98ade83ec47356ca18663\",\"sig\":\"c61118b3610252d51a4e6fc89eeaa19f1dd13003669531a82327b8c713a6da56213b6830355a9abe3ad74de572e4d7ba7e85965c2059a5158de031bd3fb60284\"}}",
       "expectedOk": false,
       "expectedCode": "invalid-schema"
+    },
+    {
+      "name": "top-level __proto__ tampering fails digest check",
+      "origin": "https://app.example",
+      "input": "{\"version\":1,\"name\":\"Example App\",\"description\":\"A synthetic miniapp fixture.\\nSafe newline allowed.\",\"icon\":\"https://app.example/icon.png\",\"splashBackgroundColor\":\"#112233\",\"entry\":\"/start\",\"platforms\":[\"web\",\"ios\"],\"requiredCapabilities\":[\"nostr:identity\",\"nostr:sign\",\"webln\"],\"nostrKinds\":[1,30078],\"minHostVersion\":\"1.0.0\",\"ageRating\":\"12+\",\"association\":{\"kind\":27236,\"tags\":[[\"u\",\"https://app.example\"],[\"web\",\"https://app.example/start\"],[\"x\",\"ad8b7dd8b7bd49242a9e1bfeda32539267571b48df75583e48f2ae5d7a309240\"]],\"content\":\"\",\"created_at\":1700000000,\"pubkey\":\"9540256114443d1f06c6f42773a0d7c49b9e7fe9f34dc9ca670366d64483408f\",\"id\":\"3582a1849e8665d2c66e1f65d6478050027d38c1d590a82da31df25c5e809e26\",\"sig\":\"133d2818d6481e8d55fd7864adebfe52462f98278d85dca5f84ad216b8926c08c048bb49a33016a75174a2a76469d4f5ce46c3e14c93ae3c1b4a413a31e62d4a\"},\"__proto__\":{\"injected\":true,\"extraCaps\":[\"webln\"]}}",
+      "expectedOk": false,
+      "expectedCode": "association-digest-mismatch"
+    },
+    {
+      "name": "extra element in association u tag rejected",
+      "origin": "https://app.example",
+      "input": "{\"version\":1,\"name\":\"Example App\",\"description\":\"A synthetic miniapp fixture.\\nSafe newline allowed.\",\"icon\":\"https://app.example/icon.png\",\"splashBackgroundColor\":\"#112233\",\"entry\":\"/start\",\"platforms\":[\"web\",\"ios\"],\"requiredCapabilities\":[\"nostr:identity\",\"nostr:sign\",\"webln\"],\"nostrKinds\":[1,30078],\"minHostVersion\":\"1.0.0\",\"ageRating\":\"12+\",\"association\":{\"kind\":27236,\"tags\":[[\"u\",\"https://app.example\",\"extra\"],[\"web\",\"https://app.example/start\"],[\"x\",\"ad8b7dd8b7bd49242a9e1bfeda32539267571b48df75583e48f2ae5d7a309240\"]],\"content\":\"\",\"created_at\":1700000000,\"pubkey\":\"9540256114443d1f06c6f42773a0d7c49b9e7fe9f34dc9ca670366d64483408f\",\"id\":\"3582a1849e8665d2c66e1f65d6478050027d38c1d590a82da31df25c5e809e26\",\"sig\":\"133d2818d6481e8d55fd7864adebfe52462f98278d85dca5f84ad216b8926c08c048bb49a33016a75174a2a76469d4f5ce46c3e14c93ae3c1b4a413a31e62d4a\"}}",
+      "expectedOk": false,
+      "expectedCode": "association-origin-mismatch"
+    },
+    {
+      "name": "private .local origin rejected",
+      "origin": "https://app.local",
+      "input": "{}",
+      "expectedOk": false,
+      "expectedCode": "invalid-origin"
+    },
+    {
+      "name": "private loopback icon rejected",
+      "origin": "https://app.example",
+      "input": "{\"version\":1,\"name\":\"Example App\",\"description\":\"A synthetic miniapp fixture.\\nSafe newline allowed.\",\"icon\":\"https://127.0.0.1:8080/icon.png\",\"splashBackgroundColor\":\"#112233\",\"entry\":\"/start\",\"platforms\":[\"web\",\"ios\"],\"requiredCapabilities\":[\"nostr:identity\",\"nostr:sign\",\"webln\"],\"nostrKinds\":[1,30078],\"minHostVersion\":\"1.0.0\",\"ageRating\":\"12+\",\"association\":{\"kind\":27236,\"tags\":[[\"u\",\"https://app.example\"],[\"web\",\"https://app.example/start\"],[\"x\",\"ad8b7dd8b7bd49242a9e1bfeda32539267571b48df75583e48f2ae5d7a309240\"]],\"content\":\"\",\"created_at\":1700000000,\"pubkey\":\"9540256114443d1f06c6f42773a0d7c49b9e7fe9f34dc9ca670366d64483408f\",\"id\":\"3582a1849e8665d2c66e1f65d6478050027d38c1d590a82da31df25c5e809e26\",\"sig\":\"133d2818d6481e8d55fd7864adebfe52462f98278d85dca5f84ad216b8926c08c048bb49a33016a75174a2a76469d4f5ce46c3e14c93ae3c1b4a413a31e62d4a\"}}",
+      "expectedOk": false,
+      "expectedCode": "icon-invalid"
     }
   ]
 }

@@ -83,24 +83,56 @@ function makeBytes(origin: string): Uint8Array {
   );
 }
 
+const flushMicrotasks = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    queueMicrotask(resolve);
+  });
+  await new Promise<void>((resolve) => {
+    queueMicrotask(resolve);
+  });
+};
+
 type Model = {
-  status: "idle" | "running";
+  status: "idle" | "loading" | "running";
   visibility: "visible" | "minimized";
   splashVisible: boolean;
   backHandlerEnabled: boolean;
   disconnected: boolean;
   instanceId: number;
   doc: string | undefined;
+  retiredDocs: string[];
   idCounter: number;
+  cachedReady: boolean;
 };
 
 type Real = {
   clock: FakeClock;
   session: ReturnType<typeof createMiniAppSession>;
-  cachedReady: boolean;
+  resolvePending: (() => void) | undefined;
 };
 
-const DOC = "11111111-1111-4111-8111-111111111111";
+const DOC_1 = "11111111-1111-4111-8111-111111111111";
+const DOC_2 = "22222222-2222-4222-8222-222222222222";
+
+function resetToIdle(m: Model): void {
+  m.status = "idle";
+  m.visibility = "visible";
+  m.splashVisible = false;
+  m.backHandlerEnabled = false;
+  m.disconnected = false;
+  m.doc = undefined;
+  m.retiredDocs = [];
+  m.idCounter = 0;
+}
+
+function retireCurrentDoc(m: Model): void {
+  if (m.doc !== undefined) {
+    m.retiredDocs.push(m.doc);
+    m.backHandlerEnabled = false;
+  }
+  m.doc = undefined;
+  m.idCounter = 0;
+}
 
 function assertSynced(m: Model, r: Real): void {
   const snap = r.session.getSnapshot();
@@ -116,36 +148,75 @@ function assertSynced(m: Model, r: Real): void {
   ) {
     throw new Error(`running state mismatch: ${JSON.stringify(snap)} vs ${JSON.stringify(m)}`);
   }
+  if (r.session.getCurrentDocumentId() !== m.doc) {
+    throw new Error(
+      `doc mismatch: ${String(r.session.getCurrentDocumentId())} !== ${String(m.doc)}`,
+    );
+  }
 }
 
-function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
+function buildCommands(): fc.Arbitrary<fc.AsyncCommand<Model, Real>> {
+  const openCmd: fc.Arbitrary<fc.AsyncCommand<Model, Real>> = fc.constant({
+    check: (m: Readonly<Model>) => m.status === "idle",
+    async run(m: Model, r: Real) {
+      r.resolvePending = undefined;
+      r.session.open("app.example");
+      m.instanceId += 1;
+      m.doc = undefined;
+      m.retiredDocs = [];
+      m.idCounter = 0;
+      m.visibility = "visible";
+      m.backHandlerEnabled = false;
+      m.disconnected = false;
+      if (m.cachedReady) {
+        m.status = "running";
+        m.splashVisible = true;
+        await flushMicrotasks();
+      } else {
+        m.status = "loading";
+        m.splashVisible = false;
+      }
+      assertSynced(m, r);
+    },
+    toString: () => "open",
+  });
+  const completeLoadCmd: fc.Arbitrary<fc.AsyncCommand<Model, Real>> = fc.constant({
+    check: (m: Readonly<Model>) => m.status === "loading",
+    async run(m: Model, r: Real) {
+      const resolver = r.resolvePending;
+      r.resolvePending = undefined;
+      resolver?.();
+      await flushMicrotasks();
+      m.cachedReady = true;
+      m.status = "running";
+      m.visibility = "visible";
+      m.splashVisible = true;
+      m.backHandlerEnabled = false;
+      m.disconnected = false;
+      m.doc = undefined;
+      m.retiredDocs = [];
+      m.idCounter = 0;
+      assertSynced(m, r);
+    },
+    toString: () => "completeLoad",
+  });
   return fc.oneof(
-    fc.constant({
-      check: () => true,
-      run(m: Model, r: Real) {
-        r.session.open("app.example");
-        if (r.cachedReady) {
-          m.status = "running";
-          m.visibility = "visible";
-          m.splashVisible = true;
-          m.backHandlerEnabled = false;
-          m.disconnected = false;
-          m.instanceId += 1;
-          m.doc = undefined;
-          m.idCounter = 0;
+    { weight: 2, arbitrary: openCmd },
+    { weight: 4, arbitrary: completeLoadCmd },
+    fc.tuple(fc.constantFrom(DOC_1, DOC_2), fc.boolean()).map(([doc, backHandler]) => ({
+      check: (m: Readonly<Model>) =>
+        m.status === "running" && !m.disconnected && !m.retiredDocs.includes(doc),
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
+        if (doc !== m.doc) {
+          retireCurrentDoc(m);
+          m.doc = doc;
         }
-        assertSynced(m, r);
-      },
-      toString: () => "open",
-    }),
-    fc.boolean().map((backHandler) => ({
-      check: (m: Readonly<Model>) => m.status === "running" && !m.disconnected,
-      run(m: Model, r: Real) {
         m.idCounter += 1;
         r.session.receiveMessage(
           encodeMessage({
             qntx: 1,
-            doc: DOC,
+            doc,
             id: m.idCounter,
             provider: "host",
             method: "ready",
@@ -154,21 +225,68 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
           { origin: "https://app.example", isMainFrame: true },
         );
         m.splashVisible = false;
-        if (backHandler) {
-          m.backHandlerEnabled = true;
-        }
-        m.doc = DOC;
+        m.backHandlerEnabled = backHandler;
         assertSynced(m, r);
       },
-      toString: () => `ready(${String(backHandler)})`,
+      toString: () => `ready(${doc.slice(0, 4)},${String(backHandler)})`,
+    })),
+    fc.tuple(fc.constantFrom(DOC_1, DOC_2), fc.boolean()).map(([doc, enabled]) => ({
+      check: (m: Readonly<Model>) =>
+        m.status === "running" && !m.disconnected && !m.retiredDocs.includes(doc),
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
+        if (doc !== m.doc) {
+          retireCurrentDoc(m);
+          m.doc = doc;
+        }
+        m.idCounter += 1;
+        r.session.receiveMessage(
+          encodeMessage({
+            qntx: 1,
+            doc,
+            id: m.idCounter,
+            provider: "host",
+            method: "setBackHandler",
+            params: { enabled },
+          }),
+          { origin: "https://app.example", isMainFrame: true },
+        );
+        m.backHandlerEnabled = enabled;
+        assertSynced(m, r);
+      },
+      toString: () => `setBackHandler(${doc.slice(0, 4)},${String(enabled)})`,
     })),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
+        r.session.navigated("https://app.example/next");
+        assertSynced(m, r);
+      },
+      toString: () => "navigateSameOrigin",
+    }),
+    fc.constant({
+      check: () => true,
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
+        r.session.navigated("https://other.example/");
+        if (m.status === "running") {
+          retireCurrentDoc(m);
+          m.backHandlerEnabled = false;
+          m.disconnected = true;
+        }
+        assertSynced(m, r);
+      },
+      toString: () => "navigateOffOrigin",
+    }),
+    fc.constant({
+      check: () => true,
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         const reply = r.session.receiveMessage(
           encodeMessage({
             qntx: 1,
-            doc: DOC,
+            doc: DOC_1,
             id: 9999,
             provider: "host",
             method: "setBackHandler",
@@ -185,7 +303,8 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         r.session.minimize();
         if (m.status === "running") {
           m.visibility = "minimized";
@@ -196,7 +315,8 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         r.session.restore();
         if (m.status === "running") {
           m.visibility = "visible";
@@ -207,7 +327,8 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         r.clock.advance(MINIAPP_SPLASH_TIMEOUT_MS);
         if (m.status === "running") {
           m.splashVisible = false;
@@ -218,17 +339,13 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         r.clock.advance(MINIAPP_MINIMIZE_EXPIRY_MS);
         if (m.status === "running") {
           m.splashVisible = false;
           if (m.visibility === "minimized") {
-            m.status = "idle";
-            m.visibility = "visible";
-            m.backHandlerEnabled = false;
-            m.disconnected = false;
-            m.doc = undefined;
-            m.idCounter = 0;
+            resetToIdle(m);
           }
         }
         assertSynced(m, r);
@@ -237,7 +354,8 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         const snap = r.session.getSnapshot();
         if (snap.status === "running") {
           r.session.markDisconnected(snap.instanceId);
@@ -249,7 +367,8 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
         const outcome = r.session.handleBack();
         if (m.status !== "running" || m.visibility !== "visible") {
           if (outcome !== "ignored") {
@@ -259,13 +378,7 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
           if (outcome !== "closed") {
             throw new Error(`expected closed, got ${outcome}`);
           }
-          m.status = "idle";
-          m.visibility = "visible";
-          m.splashVisible = false;
-          m.backHandlerEnabled = false;
-          m.disconnected = false;
-          m.doc = undefined;
-          m.idCounter = 0;
+          resetToIdle(m);
         } else if (outcome !== "dispatched") {
           throw new Error(`expected dispatched, got ${outcome}`);
         }
@@ -275,15 +388,12 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
     }),
     fc.constant({
       check: () => true,
-      run(m: Model, r: Real) {
+      async run(m: Model, r: Real) {
+        await Promise.resolve();
+        r.resolvePending?.();
+        r.resolvePending = undefined;
         r.session.close();
-        m.status = "idle";
-        m.visibility = "visible";
-        m.splashVisible = false;
-        m.backHandlerEnabled = false;
-        m.disconnected = false;
-        m.doc = undefined;
-        m.idCounter = 0;
+        resetToIdle(m);
         assertSynced(m, r);
       },
       toString: () => "close",
@@ -291,29 +401,39 @@ function buildCommands(): fc.Arbitrary<fc.Command<Model, Real>> {
   );
 }
 
+function makeFetchManifest(
+  model: Model,
+  real: Real,
+): (_url: string, opts: { readonly signal: AbortSignal }) => Promise<ManifestFetchResult> {
+  return async (_url, opts) => {
+    if (model.cachedReady) {
+      return Promise.resolve({ kind: "ok", bytes: makeBytes("https://app.example") });
+    }
+    return new Promise<ManifestFetchResult>((resolve) => {
+      const finish = (): void => {
+        opts.signal.removeEventListener("abort", onAbort);
+        resolve({ kind: "ok", bytes: makeBytes("https://app.example") });
+      };
+      const onAbort = (): void => {
+        if (real.resolvePending === finish) {
+          real.resolvePending = undefined;
+        }
+        resolve({ kind: "error" });
+      };
+      real.resolvePending = finish;
+      opts.signal.addEventListener("abort", onAbort);
+    });
+  };
+}
+
 describe("V3 fast-check lifecycle/session state machine", () => {
-  test("maintains invariants across arbitrary sequences of open, ready, minimize, restore, timers, disconnect, subframe, and close", async () => {
+  test("maintains invariants across cold start, doc reload, setBackHandler, off-origin nav, timers, and close", async () => {
     const cmds = buildCommands();
     let runs = 0;
     await fc.assert(
       fc.property(fc.commands([cmds], { maxCommands: 40 }), async (commands) => {
         runs += 1;
         const clock = new FakeClock();
-        const loader = createManifestLoader({
-          now: clock.now,
-          verifyEvent: () => true,
-          fetchManifest: async (): Promise<ManifestFetchResult> =>
-            Promise.resolve({ kind: "ok", bytes: makeBytes("https://app.example") }),
-        });
-        const session = createMiniAppSession({
-          loader,
-          hostVersion: "1.0.0",
-          host: { name: "Host", rdns: "org.host" },
-          platform: "web",
-          clock,
-          postMessage: () => undefined,
-        });
-        await loader.open("https://app.example").refresh;
         const model: Model = {
           status: "idle",
           visibility: "visible",
@@ -322,9 +442,29 @@ describe("V3 fast-check lifecycle/session state machine", () => {
           disconnected: false,
           instanceId: 0,
           doc: undefined,
+          retiredDocs: [],
           idCounter: 0,
+          cachedReady: false,
         };
-        fc.modelRun(() => ({ model, real: { clock, session, cachedReady: true } }), commands);
+        const real: Real = {
+          clock,
+          session: undefined as unknown as ReturnType<typeof createMiniAppSession>,
+          resolvePending: undefined,
+        };
+        const loader = createManifestLoader({
+          now: clock.now,
+          verifyEvent: () => true,
+          fetchManifest: makeFetchManifest(model, real),
+        });
+        real.session = createMiniAppSession({
+          loader,
+          hostVersion: "1.0.0",
+          host: { name: "Host", rdns: "org.host" },
+          platform: "web",
+          clock,
+          postMessage: () => undefined,
+        });
+        await fc.asyncModelRun(() => ({ model, real }), commands);
       }),
       { numRuns: 50 },
     );

@@ -103,13 +103,13 @@ export function sha256Hex(bytes: Uint8Array): string {
   // oxlint-enable eslint/no-bitwise
 }
 
+const MAX_JSON_DEPTH = 64;
 const utf16Compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/**
- * Serialize a JSON value according to RFC 8785 (JSON Canonicalization Scheme). Keys are sorted
- * lexicographically by UTF-16 code units; non-finite numbers throw `TypeError`.
- */
-export function canonicalizeJson(value: unknown): string {
+function canonicalizeJsonInner(value: unknown, depth: number): string {
+  if (depth > MAX_JSON_DEPTH) {
+    throw new RangeError("Maximum JSON nesting depth exceeded");
+  }
   if (value === null || typeof value === "boolean" || typeof value === "string") {
     return JSON.stringify(value);
   }
@@ -120,9 +120,20 @@ export function canonicalizeJson(value: unknown): string {
     return JSON.stringify(Object.is(value, -0) ? 0 : value);
   }
   if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalizeJson(item)).join(",")}]`;
+    const parts: string[] = [];
+    for (let i = 0; i < value.length; i += 1) {
+      if (!(i in value)) {
+        throw new TypeError("Sparse arrays are not valid in RFC 8785 JSON");
+      }
+      parts.push(canonicalizeJsonInner(value[i], depth + 1));
+    }
+    return `[${parts.join(",")}]`;
   }
   if (typeof value === "object") {
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== null && proto !== Object.prototype) {
+      throw new TypeError("Non-plain objects are not valid in RFC 8785 JSON");
+    }
     const entries = new Map<string, unknown>(Object.entries(value));
     const keys = [...entries.keys()].sort(utf16Compare);
     const parts: string[] = [];
@@ -131,7 +142,7 @@ export function canonicalizeJson(value: unknown): string {
       if (entry === undefined) {
         continue;
       }
-      parts.push(`${JSON.stringify(key)}:${canonicalizeJson(entry)}`);
+      parts.push(`${JSON.stringify(key)}:${canonicalizeJsonInner(entry, depth + 1)}`);
     }
     return `{${parts.join(",")}}`;
   }
@@ -139,16 +150,23 @@ export function canonicalizeJson(value: unknown): string {
 }
 
 /**
+ * Serialize a JSON value according to RFC 8785 (JSON Canonicalization Scheme). Keys are sorted
+ * lexicographically by UTF-16 code units; non-finite numbers, sparse arrays, and non-plain objects
+ * throw `TypeError`; nesting beyond depth 64 throws `RangeError`.
+ */
+export function canonicalizeJson(value: unknown): string {
+  return canonicalizeJsonInner(value, 0);
+}
+
+/**
  * Compute the RFC 8785 JCS SHA-256 digest of a raw manifest object with `"association"` removed
- * (before stripping unknown future fields).
+ * (before stripping unknown future fields). Uses `Object.fromEntries` so own `"__proto__"` keys are
+ * preserved rather than invoking `Object.prototype.__proto__`.
  */
 export function computeManifestDigest(rawManifest: Record<string, unknown>): string {
-  const withoutAssociation: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(rawManifest)) {
-    if (key !== "association") {
-      withoutAssociation[key] = value;
-    }
-  }
+  const withoutAssociation = Object.fromEntries(
+    Object.entries(rawManifest).filter(([key]) => key !== "association"),
+  );
   const canonical = canonicalizeJson(withoutAssociation);
   return sha256Hex(new TextEncoder().encode(canonical));
 }

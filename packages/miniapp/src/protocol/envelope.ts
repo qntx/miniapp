@@ -1,5 +1,6 @@
 import { EVENTS, MAX_MESSAGE_BYTES, MINIAPP_PROTOCOL_VERSION, PROVIDERS } from "./constants.ts";
 import type { MiniAppEventName, MiniAppProvider } from "./constants.ts";
+import { DOC_RE, exactKeys, isRecord } from "./internal.ts";
 
 /** Any value representable on the JSON wire. */
 export type MiniAppJson =
@@ -64,19 +65,11 @@ export type MiniAppMessageInput =
   | MiniAppErrorReply
   | MiniAppEventInput;
 
-const DOC_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const MAX_WIRE_DEPTH = 64;
 const METHOD_RE = /^[\u0021-\u007E]{1,128}$/;
 const HEX_RE = /^[0-9a-fA-F]*$/;
 const REQUEST_KEYS = ["qntx", "doc", "id", "provider", "method"] as const;
 const REQUEST_KEYS_PARAMS = [...REQUEST_KEYS, "params"] as const;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const exactKeys = (value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean => {
-  const own = Object.keys(value);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-};
 
 const isDoc = (value: unknown): value is string => typeof value === "string" && DOC_RE.test(value);
 
@@ -287,10 +280,12 @@ const isBytesEnvelope = (value: Record<string, unknown>): value is { readonly __
   return keys.length === 1 && keys[0] === "__bytes" && typeof value["__bytes"] === "string";
 };
 
-/** Deeply revive `{ __bytes: "<even-hex>" }` objects back into `Uint8Array`. */
-export function reviveBytes(value: unknown): unknown {
+function reviveBytesInner(value: unknown, depth: number): unknown {
+  if (depth > MAX_WIRE_DEPTH) {
+    throw new RangeError("Maximum wire nesting depth exceeded");
+  }
   if (Array.isArray(value)) {
-    return value.map((item) => reviveBytes(item));
+    return value.map((item) => reviveBytesInner(item, depth + 1));
   }
   if (isRecord(value)) {
     if (isBytesEnvelope(value)) {
@@ -303,7 +298,17 @@ export function reviveBytes(value: unknown): unknown {
         return out;
       }
     }
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, reviveBytes(item)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, reviveBytesInner(item, depth + 1)]),
+    );
   }
   return value;
+}
+
+/**
+ * Deeply revive `{ __bytes: "<even-hex>" }` objects back into `Uint8Array`. Throws `RangeError` if
+ * nesting depth exceeds 64.
+ */
+export function reviveBytes(value: unknown): unknown {
+  return reviveBytesInner(value, 0);
 }
