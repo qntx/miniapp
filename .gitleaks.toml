@@ -1,0 +1,10 @@
+title = "qntx miniapp secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "nostr-nsec"
+description = "Nostr bech32 private key (nsec)"
+regex = '''\bnsec1[02-9ac-hj-np-z]{58}\b'''
+keywords = ["nsec1"]

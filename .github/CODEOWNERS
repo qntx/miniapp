@@ -1,0 +1,9 @@
+# Review ownership.
+* @gitctrlx @qntxc
+
+# Protocol spec, golden vectors, CI, and dependency pins.
+/vectors/ @gitctrlx @qntxc
+/docs/protocol/ @gitctrlx @qntxc
+/.github/ @gitctrlx @qntxc
+/bun.lock @gitctrlx @qntxc
+/bunfig.toml @gitctrlx @qntxc

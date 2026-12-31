@@ -1,0 +1,5 @@
+{
+  "title": "RFCs",
+  "description": "Architecture and protocol decision records for @qntx/miniapp.",
+  "pages": ["index", "0001-miniapp-protocol-v1"]
+}

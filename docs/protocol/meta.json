@@ -1,0 +1,5 @@
+{
+  "title": "Protocol v1",
+  "description": "Normative specification for the v1 miniapp wire protocol, manifest, and security model.",
+  "pages": ["index", "wire", "methods", "manifest", "security"]
+}

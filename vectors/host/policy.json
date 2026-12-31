@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "capability": "host.policy",
+  "source": { "kind": "spec" },
+  "forbiddenKinds": [
+    4, 62, 443, 444, 445, 4454, 4455, 7374, 7375, 7376, 10044, 13194, 17375, 22242, 23194, 23195,
+    23196, 23197, 24133, 27235, 27236, 30443
+  ],
+  "classifySignKind": [
+    { "kind": 1, "tags": [], "expected": "ask-once" },
+    { "kind": 30078, "tags": [["d", "app/state"]], "reserved": ["host/"], "expected": "ask-once" },
+    { "kind": 30078, "tags": [["d", "host/settings"]], "reserved": ["host/"], "expected": "refuse" },
+    { "kind": 30078, "tags": [["d", "HOST"]], "reserved": ["host/"], "expected": "refuse" },
+    { "kind": 30023, "tags": [["d", "article-1"]], "expected": "ask-once" },
+    { "kind": 30024, "tags": [["d", "draft-1"]], "expected": "ask-once" },
+    { "kind": 31922, "tags": [["d", "cal-1"]], "expected": "ask-once" },
+    { "kind": 30315, "tags": [["d", "general"]], "expected": "ask-once" },
+    { "kind": 30402, "tags": [["d", "item-1"]], "expected": "ask-once" },
+    { "kind": 23333, "tags": [], "expected": "ask-once" },
+    { "kind": 25050, "tags": [], "expected": "ask-once" },
+    { "kind": 24242, "tags": [["t", "upload"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "always-ask" },
+    { "kind": 24242, "tags": [["t", "delete"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "get"], ["x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "list"]], "expected": "refuse" },
+    { "kind": 24242, "tags": [["t", "upload"]], "expected": "refuse" },
+    { "kind": 0, "tags": [], "expected": "always-ask" },
+    { "kind": 3, "tags": [], "expected": "always-ask" },
+    { "kind": 5, "tags": [], "expected": "always-ask" },
+    { "kind": 13, "tags": [], "expected": "always-ask" },
+    { "kind": 14, "tags": [], "expected": "always-ask" },
+    { "kind": 15, "tags": [], "expected": "always-ask" },
+    { "kind": 1059, "tags": [], "expected": "always-ask" },
+    { "kind": 1984, "tags": [], "expected": "always-ask" },
+    { "kind": 10002, "tags": [], "expected": "always-ask" },
+    { "kind": 21059, "tags": [], "expected": "always-ask" },
+    { "kind": 28934, "tags": [], "expected": "always-ask" },
+    { "kind": 30000, "tags": [], "expected": "always-ask" },
+    { "kind": 30009, "tags": [], "expected": "always-ask" },
+    { "kind": 30015, "tags": [], "expected": "always-ask" },
+    { "kind": 30030, "tags": [], "expected": "always-ask" },
+    { "kind": 30063, "tags": [], "expected": "always-ask" },
+    { "kind": 30509, "tags": [], "expected": "always-ask" },
+    { "kind": 31989, "tags": [], "expected": "always-ask" },
+    { "kind": 31990, "tags": [], "expected": "always-ask" },
+    { "kind": 32267, "tags": [], "expected": "always-ask" },
+    { "kind": 35128, "tags": [], "expected": "always-ask" },
+    { "kind": 39000, "tags": [], "expected": "always-ask" },
+    { "kind": 39089, "tags": [], "expected": "always-ask" }
+  ],
+  "subframeUrls": [
+    { "url": "about:blank", "allowDev": false, "allowed": true },
+    { "url": "about:srcdoc", "allowDev": false, "allowed": true },
+    { "url": "https://cdn.example/widget", "allowDev": false, "allowed": true },
+    { "url": "http://localhost:3000/widget", "allowDev": false, "allowed": false },
+    { "url": "http://localhost:3000/widget", "allowDev": true, "allowed": true },
+    { "url": "https://127.0.0.1/secret", "allowDev": false, "allowed": false },
+    { "url": "javascript:alert(1)", "allowDev": false, "allowed": false },
+    { "url": "data:text/html,hi", "allowDev": false, "allowed": false }
+  ],
+  "nip98": [
+    {
+      "name": "bodyless POST allowed without payload",
+      "params": { "url": "https://app.example/auth/login", "method": "POST" },
+      "origin": "https://app.example",
+      "ok": true
+    },
+    {
+      "name": "bodyless DELETE allowed without payload",
+      "params": { "url": "https://app.example/items/1", "method": "DELETE" },
+      "origin": "https://app.example",
+      "ok": true
+    },
+    {
+      "name": "valid 64-hex payload accepted",
+      "params": {
+        "url": "https://app.example/items",
+        "method": "POST",
+        "payload": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "origin": "https://app.example",
+      "ok": true
+    },
+    {
+      "name": "malformed payload rejected",
+      "params": { "url": "https://app.example/items", "method": "POST", "payload": "not-hex" },
+      "origin": "https://app.example",
+      "ok": false,
+      "code": -32602
+    },
+    {
+      "name": "fragment rejected",
+      "params": { "url": "https://app.example/auth#frag", "method": "POST" },
+      "origin": "https://app.example",
+      "ok": false,
+      "code": -32602
+    },
+    {
+      "name": "trailing hash rejected",
+      "params": { "url": "https://app.example/auth#", "method": "POST" },
+      "origin": "https://app.example",
+      "ok": false,
+      "code": -32602
+    },
+    {
+      "name": "credentials rejected",
+      "params": { "url": "https://user:pass@app.example/auth", "method": "POST" },
+      "origin": "https://app.example",
+      "ok": false,
+      "code": -32602
+    },
+    {
+      "name": "cross-origin rejected with 4100",
+      "params": { "url": "https://other.example/auth", "method": "POST" },
+      "origin": "https://app.example",
+      "ok": false,
+      "code": 4100
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  // Universal runtime floor is Hermes V1, which lacks ES2023 immutable array
+  // methods (toSorted, toReversed, ...). Compile universal src against es2022.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022"]
+  },
+  "include": ["src"],
+  "exclude": ["src/validate/**", "src/cli.ts"]
+}

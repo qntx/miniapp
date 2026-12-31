@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "capability": "protocol.methods",
+  "source": { "kind": "spec" },
+  "origins": [
+    { "value": "https://host.example", "valid": true },
+    { "value": "http://localhost:5173", "valid": true },
+    { "value": "app://meowl", "valid": true },
+    { "value": "tauri://localhost", "valid": true },
+    { "value": "app://meowl:8080", "valid": true },
+    { "value": "app://meowl:0", "valid": false },
+    { "value": "app://meowl:70000", "valid": false },
+    { "value": "https://host.example/", "valid": false },
+    { "value": "https://host.example/path", "valid": false },
+    { "value": "https://user:pass@host.example", "valid": false },
+    { "value": "null", "valid": false },
+    { "value": "", "valid": false }
+  ],
+  "methods": [
+    {
+      "name": "host.ready valid",
+      "provider": "host",
+      "method": "ready",
+      "params": { "sdkVersion": "0.1.0", "backHandler": true },
+      "expected": "ok"
+    },
+    {
+      "name": "nostr.signEvent direct event",
+      "provider": "nostr",
+      "method": "signEvent",
+      "params": { "kind": 1, "created_at": 1700000000, "tags": [], "content": "hi" },
+      "expected": "ok"
+    },
+    {
+      "name": "nostr.signEvent rejects legacy wrapper",
+      "provider": "nostr",
+      "method": "signEvent",
+      "params": { "event": { "kind": 1, "created_at": 1700000000, "tags": [], "content": "hi" } },
+      "expected": "invalid-params"
+    },
+    {
+      "name": "nostr.nip44.encrypt tuple",
+      "provider": "nostr",
+      "method": "nip44.encrypt",
+      "params": ["0000000000000000000000000000000000000000000000000000000000000001", "hello"],
+      "expected": "ok"
+    },
+    {
+      "name": "nostr.nip44.encrypt rejects legacy object",
+      "provider": "nostr",
+      "method": "nip44.encrypt",
+      "params": { "pubkey": "0000000000000000000000000000000000000000000000000000000000000001", "plaintext": "hello" },
+      "expected": "invalid-params"
+    },
+    {
+      "name": "nostr.nip04.encrypt removed",
+      "provider": "nostr",
+      "method": "nip04.encrypt",
+      "params": ["0000000000000000000000000000000000000000000000000000000000000001", "hello"],
+      "expected": "method-not-found"
+    },
+    {
+      "name": "nostr.nip04.decrypt removed",
+      "provider": "nostr",
+      "method": "nip04.decrypt",
+      "params": ["0000000000000000000000000000000000000000000000000000000000000001", "cipher"],
+      "expected": "method-not-found"
+    },
+    {
+      "name": "webln.sendPayment string",
+      "provider": "webln",
+      "method": "sendPayment",
+      "params": "lnbc100n1test",
+      "expected": "ok"
+    },
+    {
+      "name": "webln.sendPayment rejects legacy object",
+      "provider": "webln",
+      "method": "sendPayment",
+      "params": { "paymentRequest": "lnbc100n1test" },
+      "expected": "invalid-params"
+    },
+    {
+      "name": "webln.makeInvoice string amount and defaultAmount",
+      "provider": "webln",
+      "method": "makeInvoice",
+      "params": { "defaultAmount": "1000", "defaultMemo": "Coffee" },
+      "expected": "ok"
+    },
+    {
+      "name": "webln.unknown method",
+      "provider": "webln",
+      "method": "keysend",
+      "params": {},
+      "expected": "unsupported-method"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+---
+title: Methods, Events, and Errors
+description: Provider method signatures, host events, and error codes for v1.
+---
+
+## Host provider (`provider: "host"`)
+
+| Method                | Params                                        | Result                                                                                                         |
+| --------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ready`               | `{ sdkVersion, backHandler? }`                | `{ hostVersion, protocolVersion: 1, platform, capabilities, visibility, pubkey, host: { name, rdns, icon? } }` |
+| `setBackHandler`      | `{ enabled }`                                 | `{ enabled }`                                                                                                  |
+| `openUrl`             | `{ url }` (public HTTPS)                      | `{ opened: true }`                                                                                             |
+| `share`               | `{ path?, text? }`                            | `{ shared: boolean }`                                                                                          |
+| `composeNote`         | `{ content, path? }`                          | `{ status: "posted", eventId }` or `{ status: "cancelled" }`                                                   |
+| `viewProfile`         | `{ target }` (hex or `npub`/`nprofile`)       | `{ opened: true }`                                                                                             |
+| `viewEvent`           | `{ target }` (hex or `note`/`nevent`/`naddr`) | `{ opened: true }`                                                                                             |
+| `requestNotification` | `{ title, body?, path? }`                     | `{ sent: true }`                                                                                               |
+
+## Nostr provider (`provider: "nostr"`)
+
+Deprecated NIP-04 (`nip04.encrypt`, `nip04.decrypt`) is removed from both the protocol and `window.nostr`.
+
+| Method          | Params                               | Result                      |
+| --------------- | ------------------------------------ | --------------------------- |
+| `getPublicKey`  | omitted                              | 64-char hex pubkey          |
+| `nip98Auth`     | `{ url, method, payload? }`          | `{ token, event }`          |
+| `signEvent`     | `UnsignedNostrEvent` (direct object) | `SignedNostrEvent`          |
+| `publishEvent`  | `UnsignedNostrEvent` (direct object) | `{ event, acceptedRelays }` |
+| `nip44.encrypt` | `[pubkey, plaintext]`                | ciphertext string           |
+| `nip44.decrypt` | `[pubkey, ciphertext]`               | plaintext string            |
+
+## WebLN provider (`provider: "webln"`)
+
+| Method        | Params                                                                                       | Result                                                     |
+| ------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `enable`      | omitted                                                                                      | `true` or `null` (`window.webln.enable()` resolves `void`) |
+| `getInfo`     | omitted                                                                                      | `{ node: { alias: string, pubkey?, color? }, methods? }`   |
+| `sendPayment` | BOLT11 string                                                                                | `{ preimage }`                                             |
+| `makeInvoice` | `{ amount?, defaultAmount?, minimumAmount?, maximumAmount?, defaultMemo? }` (`<= 640` chars) | `{ paymentRequest }`                                       |
+| `lnurl`       | LNURL string                                                                                 | `{ preimage }`                                             |
+| `getBalance`  | omitted                                                                                      | `{ balance, currency }`                                    |
+
+## Wallet providers
+
+`eip1193`, `solana`, `bitcoin`, and `tron` pass through the unified envelope directly to host wallet handlers.
+
+## Events
+
+`host:back`, `host:visibilityChanged`, `host:accountChanged`, `connect`, `accountsChanged`, `chainChanged`, `disconnect`, `standard:events`, `bitcoin:events`, `tron`.
+
+## Error codes
+
+| Name                | Code     | Meaning                                           |
+| ------------------- | -------- | ------------------------------------------------- |
+| `UserRejected`      | `4001`   | User rejected the request                         |
+| `Unauthorized`      | `4100`   | Origin or capability not authorized               |
+| `UnsupportedMethod` | `4200`   | Method unsupported by host                        |
+| `Disconnected`      | `4900`   | Transport closed or not embedded                  |
+| `ChainDisconnected` | `4901`   | Requested chain disconnected                      |
+| `UnrecognizedChain` | `4902`   | Chain ID not configured                           |
+| `RequestPending`    | `-32002` | Duplicate pending user prompt                     |
+| `RateLimited`       | `-32005` | Per-session rate limit exceeded (default 120/min) |
+| `PaymentPending`    | `-32010` | Payment outcome unknown; do not retry             |
+| `InvalidRequest`    | `-32600` | Invalid request                                   |
+| `MethodNotFound`    | `-32601` | Unknown method                                    |
+| `InvalidParams`     | `-32602` | Invalid parameters                                |
+| `InternalError`     | `-32603` | Internal host error                               |

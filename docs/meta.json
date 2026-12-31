@@ -1,0 +1,5 @@
+{
+  "title": "qntx/miniapp",
+  "description": "Miniapp protocol specification, zero-dependency SDK, host primitives, and manifest validator.",
+  "pages": ["index", "protocol", "rfc"]
+}

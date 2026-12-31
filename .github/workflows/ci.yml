@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  conformance:
+    uses: qntx/workflows/.github/workflows/ci-conformance.yml@f87ba79edac9347b24d5f5eae22d7605ed813be8 # v4.1.6
+    permissions:
+      contents: read
+    with:
+      languages: typescript
+      release-kinds: npm
+      license-policy: rust-dual
+      strictness: enforce
+
+  ci:
+    uses: qntx/workflows/.github/workflows/ci-bun.yml@f87ba79edac9347b24d5f5eae22d7605ed813be8 # v4.1.6
+    permissions:
+      contents: read
+    with:
+      scripts: "check:pkg"
+      require-clean-tree: true
+
+  docs:
+    uses: qntx/workflows/.github/workflows/ci-docs.yml@f87ba79edac9347b24d5f5eae22d7605ed813be8 # v4.1.6
+    permissions:
+      contents: read
+
+  smoke:
+    uses: qntx/workflows/.github/workflows/ci-hermes.yml@f87ba79edac9347b24d5f5eae22d7605ed813be8 # v4.1.6
+    permissions:
+      contents: read
+    with:
+      hermes-commit: d412d3bd851278712c20cca25d094e32641a0465
+      script: smoke:hermes
+      working-directory: packages/miniapp
+
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - id: scope
+        if: github.event_name == 'pull_request'
+        run: bun scripts/audit-scope.ts HEAD^1
+      - if: github.event_name != 'pull_request' || steps.scope.outputs.audit == 'true'
+        run: bun install --frozen-lockfile --ignore-scripts
+      - if: github.event_name != 'pull_request' || steps.scope.outputs.audit == 'true'
+        run: bun scripts/audit.ts
+
+  commits:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - if: github.event_name == 'pull_request'
+        run: bun scripts/check-commits.ts HEAD^1
+      - if: github.event_name != 'pull_request'
+        run: bun scripts/check-commits.ts --head

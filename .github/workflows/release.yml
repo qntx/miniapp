@@ -1,0 +1,15 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: qntx/workflows/.github/workflows/release.yml@f87ba79edac9347b24d5f5eae22d7605ed813be8 # v4.1.6
+    permissions:
+      contents: write

@@ -1,0 +1,21 @@
+---
+title: "RFC 0001: Miniapp Protocol v1"
+description: Brand-neutral wire protocol, manifest signing, and zero-dependency SDK architecture.
+---
+
+## Status
+
+Accepted (v1.0 baseline, `@qntx/miniapp@0.1.0`).
+
+## Context
+
+Extracting miniapp protocol primitives into the standalone public dual-licensed (`MIT OR Apache-2.0`) repository `qntx/miniapp` enables any web, Electron, or mobile host to embed isolated HTTPS miniapps without product-specific wire branding or incompatible wallet/miniapp bridge envelopes.
+
+## Key decisions
+
+1. **Unified `{ qntx: 1, doc, id, provider, method, params? }` envelope** with 128 KiB UTF-8 cap, `{ __bytes: "<hex>" }` binary codec, per-document UUIDv4 reload invalidation, and open safe-integer wire error codes (`-32010 PaymentPending`, `-32005 RateLimited`).
+2. **Neutral namespaces:** `/.well-known/miniapp.json`, `provider: "host"`, `host:*` events, dynamic `host: { name, rdns, icon? }` in `host.ready`, `qntx-miniapp` CLI, and parameterized host exclusion/prefix policies.
+3. **Aligned `nostr`/`webln` shapes and NIP-04 removal:** direct `signEvent(event)`, tuple `nip44.encrypt([pubkey, plaintext])`, string `webln.sendPayment(paymentRequest)`, `RequestInvoiceArgs` (`string | number`, `<= 640` memo), `enable()` resolving `void`, and zero NIP-04 surface (`kind:4` forbidden).
+4. **Multi-host origin latching:** `isExactHostOrigin` supporting custom desktop schemes (`app://meowl`, `tauri://localhost`) in all browsers, `location.ancestorOrigins[0]` fast path, Firefox fanout / secret-free `host.ready` `"*"` handshake, and tightened native check (`source === null && origin === location.origin`).
+5. **Canonical manifest signing:** open top-level schema, RFC 8785 JCS SHA-256 computed over raw parsed JSON minus `"association"` before field stripping, and ephemeral `kind:27236` association event with `u`, `web`, and `x` tags.
+6. **Zero-dependency universal package:** zero `dependencies`, optional `@qntx/nostr` peer dependency loaded dynamically only in `./validate` and `cli.ts`, Hermes V1 `es2022` compile floor, and explicit `'none'` Permissions-Policy defaults (`MINIAPP_IFRAME_ALLOW`).

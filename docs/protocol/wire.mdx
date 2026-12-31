@@ -1,0 +1,45 @@
+---
+title: Wire Envelope
+description: Framing, 128 KiB UTF-8 limit, binary codec, document UUIDv4 lifecycle, and host latching.
+---
+
+Every message is a JSON string carrying `"qntx": 1` and an exact key set. Extra or missing keys reject the message without reply.
+
+## Request
+
+```json
+{
+  "qntx": 1,
+  "doc": "11111111-1111-4111-8111-111111111111",
+  "id": 1,
+  "provider": "host",
+  "method": "ready",
+  "params": { "sdkVersion": "0.1.0" }
+}
+```
+
+- `qntx`: integer `1`.
+- `doc`: lowercase UUIDv4 generated once per window (`crypto.randomUUID()` with `crypto.getRandomValues` fallback). A new `doc` signals a reload and retires the previous document.
+- `id`: safe integer `>= 1`, strictly increasing within `doc`.
+- `provider`: one of `host`, `nostr`, `webln`, `eip1193`, `solana`, `bitcoin`, `tron`.
+- `method`: 1 to 128 printable ASCII characters (`0x21..0x7E`).
+- `params`: optional JSON value (`Uint8Array` values encode as `{ "__bytes": "<even lowercase hex>" }`).
+
+## Size limit and binary codec
+
+Requests exceeding `131_072` UTF-8 bytes (128 KiB) are dropped before `JSON.parse`. Lone surrogates count as 3 UTF-8 bytes (`U+FFFD`). `{ "__bytes": "<even-hex>" }` revives deeply back into `Uint8Array`.
+
+## Replies and events
+
+- **Result:** `{ "qntx": 1, "doc": "<uuid>", "id": <n>, "result": <json|null> }`
+- **Error:** `{ "qntx": 1, "doc": "<uuid>", "id": <n>, "error": { "code": <safe-int>, "message": "<string>" } }`
+- **Event:** `{ "qntx": 1, "doc"?: "<uuid>", "event": "<name>", "data": <json> }`
+
+Wire error parsing accepts any `Number.isSafeInteger(code)` so implementation-defined codes such as `-32010` (`PaymentPending`) are never dropped.
+
+## Host origin latching
+
+- **Chromium, Electron (`app://`, `tauri://`), Safari/WKWebView, Android WebView:** read `location.ancestorOrigins[0]`, verify `isExactHostOrigin` (and explicit allowlist membership if provided), and latch immediately.
+- **Firefox (no `ancestorOrigins`):** with explicit `allowedHostOrigins`, fan out pre-latch messages only to `https?://` entries and latch on the first valid reply; with default `"*"`, allow only the secret-free `host.ready` handshake to post to `"*"` and latch permanently on its first valid reply.
+- **Non-embedded top-level tabs:** fail immediately with `4900 Disconnected`.
+- **Native WebView receive check:** require `event.source === null && event.origin === window.location.origin`.

@@ -1,0 +1,40 @@
+---
+title: Manifest and Association
+description: Schema for /.well-known/miniapp.json, RFC 8785 JCS SHA-256 digest, and ephemeral kind 27236 signatures.
+---
+
+Every miniapp serves a signed manifest document at `/.well-known/miniapp.json` (at most `65_536` UTF-8 bytes).
+
+## Top-level schema
+
+The top-level manifest object is **open** so future v1.x fields (such as `requiredChains` or `heroImageUrl`) remain valid on v1.0 hosts. Optional `minHostVersion` and `ageRating` fields are validated when present.
+
+Required fields:
+
+- `version`: literal `1`
+- `name`: 1 to 64 characters (trimmed non-empty), no control, BiDi format, or line/paragraph separator characters (`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]`)
+- `description`: 1 to 280 characters (trimmed non-empty), no BiDi format chars (`\p{Cf}`) or non-whitespace C0/C1 controls
+- `icon`: HTTPS URL (or same-origin HTTP when `allowDevOrigin` is enabled), no credentials, max 2048 chars
+- `splashBackgroundColor`: `#RRGGBB`
+- `entry`: same-origin path or URL (no backslashes, controls, or scheme-relative `//`)
+- `platforms`: non-empty unique array of `web`, `ios`, `android`, `desktop`
+- `requiredCapabilities`: unique array of `nostr:identity`, `nostr:sign`, `nostr:encrypt`, `webln`, `notifications`
+- `nostrKinds`: unique array of integers `0..65535` excluding `FORBIDDEN_NOSTR_KINDS`
+- `association`: exact 7-key signed Nostr event
+
+## Ephemeral `kind:27236` association and JCS digest
+
+To prevent CDN/S3 tampering without colliding with relay-published NIP-89 `kind:31990` handler events, `association` uses ephemeral `kind:27236` and carries exactly one each of:
+
+- `["u", "<canonical-origin>"]`
+- `["web", "<canonical-start-url>"]`
+- `["x", "<64-char lowercase hex sha256>"]`
+
+The SHA-256 digest is computed over the **RFC 8785 JCS** serialization of the raw parsed JSON object with `"association"` removed **before** stripping unknown future fields.
+
+## Signing and validating from the CLI
+
+```bash
+NOSTR_SECRET_KEY=<64-hex> qntx-miniapp sign ./miniapp.json --origin https://app.example --write
+qntx-miniapp validate ./miniapp.json --origin https://app.example
+```

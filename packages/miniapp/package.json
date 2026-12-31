@@ -1,0 +1,102 @@
+{
+  "name": "@qntx/miniapp",
+  "version": "0.1.0",
+  "description": "Miniapp protocol specification, zero-dependency browser SDK, host primitives, and manifest validator",
+  "keywords": [
+    "miniapp",
+    "nostr",
+    "protocol",
+    "sdk",
+    "typescript",
+    "webln"
+  ],
+  "homepage": "https://github.com/qntx/miniapp#readme",
+  "bugs": {
+    "url": "https://github.com/qntx/miniapp/issues"
+  },
+  "license": "MIT OR Apache-2.0",
+  "author": "QuantX <x@qntx.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qntx/miniapp.git",
+    "directory": "packages/miniapp"
+  },
+  "bin": {
+    "miniapp": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./host": {
+      "types": "./dist/host.d.mts",
+      "import": "./dist/host.mjs",
+      "default": "./dist/host.mjs"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.mts",
+      "import": "./dist/manifest.mjs",
+      "default": "./dist/manifest.mjs"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.mts",
+      "import": "./dist/protocol.mjs",
+      "default": "./dist/protocol.mjs"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.mts",
+      "import": "./dist/testing.mjs",
+      "default": "./dist/testing.mjs"
+    },
+    "./validate": {
+      "types": "./dist/validate.d.mts",
+      "import": "./dist/validate.mjs",
+      "default": "./dist/validate.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test --coverage && bun scripts/size-check.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.src.json && tsc --noEmit -p tsconfig.node.json",
+    "smoke:hermes": "bun scripts/hermes-smoke.ts",
+    "check:pkg": "vp pack && bun ../../scripts/check-dist-deps.ts . && bun ../../scripts/check-api.ts . && publint && attw --pack . --profile esm-only",
+    "prepublishOnly": "vp run build"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.6",
+    "@qntx/nostr": "0.19.3",
+    "@qntx/tsconfig": "1.0.1",
+    "@types/node": "26.6.12",
+    "fast-check": "5.0.1",
+    "publint": "0.3.25",
+    "typescript": "7.0.2",
+    "vite-plus": "1.12.0"
+  },
+  "peerDependencies": {
+    "@qntx/nostr": "^0.19.3"
+  },
+  "peerDependenciesMeta": {
+    "@qntx/nostr": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

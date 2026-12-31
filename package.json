@@ -1,0 +1,48 @@
+{
+  "name": "@qntx/miniapp-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "author": "QuantX <x@qntx.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qntx/miniapp.git"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "lint": "vp check && bun scripts/check-version.ts && bun scripts/check-test-sleeps.ts && bun scripts/check-secrets.ts",
+    "typecheck": "vp run -r typecheck && tsc --noEmit",
+    "build": "vp run -r build",
+    "test": "vp run -r test && vp test",
+    "check:pkg": "vp run @qntx/miniapp#check:pkg",
+    "smoke:hermes": "bun run --cwd packages/miniapp smoke:hermes",
+    "check:commits": "bun scripts/check-commits.ts origin/main",
+    "check:secrets": "bun scripts/check-secrets.ts",
+    "audit": "bun scripts/audit.ts",
+    "release": "bumpp",
+    "prepare": "vp config"
+  },
+  "devDependencies": {
+    "@microsoft/api-extractor": "7.61.2",
+    "@qntx/oxfmt": "2.0.0",
+    "@qntx/oxlint": "2.0.0",
+    "@qntx/tsconfig": "1.0.1",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "bumpp": "12.3.0",
+    "typescript": "7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
+  },
+  "overrides": {
+    "semver": "7.8.6",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "bun@1.4.5"
+}

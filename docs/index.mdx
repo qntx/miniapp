@@ -1,0 +1,27 @@
+---
+title: "@qntx/miniapp"
+description: Protocol specification, zero-dependency browser SDK, host primitives, and manifest validator for isolated HTTPS miniapps.
+---
+
+`@qntx/miniapp` defines a brand-neutral v1 `postMessage` protocol, zero-dependency browser client, host lifecycle and policy primitives, test peer, and Node CLI validator/signer for isolated HTTPS miniapps.
+
+## Subpaths
+
+| Subpath                  | Purpose                                                                                          | Runtime                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------ | --------------------------- |
+| `@qntx/miniapp`          | Browser client (`createMiniAppClient`) and globals (`installMiniAppGlobals`)                     | Browser, WebView, Hermes V1 |
+| `@qntx/miniapp/protocol` | Wire envelope (`{ qntx: 1, doc, id, ... }`), codecs, URL helpers, typed validators               | Universal                   |
+| `@qntx/miniapp/manifest` | Manifest schema, RFC 8785 JCS SHA-256 digest, `kind:27236` verification                          | Universal                   |
+| `@qntx/miniapp/host`     | Kind policy, origin checks, NIP-98 validator, native delivery script, loader, lifecycle, session | Universal                   |
+| `@qntx/miniapp/testing`  | In-memory `createMockHost` peer                                                                  | Universal                   |
+| `@qntx/miniapp/validate` | File validation and signing with optional dynamic `@qntx/nostr/core`                             | Node `>=22.12.0`, Bun       |
+
+## Install
+
+```bash
+bun add @qntx/miniapp
+# Optional, required only by @qntx/miniapp/validate and qntx-miniapp CLI without custom verifier/signer:
+bun add -D @qntx/nostr
+```
+
+See [Protocol v1](./protocol) for the normative specification and [RFCs](./rfc) for design rationale.

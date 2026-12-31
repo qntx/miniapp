@@ -1,0 +1,20 @@
+---
+title: Protocol v1 Overview
+description: Trust model and architecture of the brand-neutral v1 miniapp protocol.
+---
+
+Protocol v1 connects an isolated HTTPS miniapp running in a sandboxed iframe, desktop Electron frame, or mobile WebView to a host application over a single structured `postMessage` channel.
+
+## Design goals
+
+- **Brand-neutral:** No consumer product name appears on the wire, in `.well-known` paths, or in CLI binaries. Hosts identify themselves dynamically in `host.ready`.
+- **Unified wallet and host envelope:** Shares the `{ qntx: 1, doc, id, provider, method, params? }` envelope (128 KiB UTF-8 cap, `{ __bytes: "<hex>" }` binary codec) with `@qntx/wallet-engine`.
+- **Zero required runtime dependencies:** All universal entrypoints run on browsers, WebViews, Node, Bun, and Hermes V1 (`es2022`).
+- **Fail-closed security:** Exact origin and main-frame checks, per-document UUIDv4 replay/reload invalidation, signed `kind:27236` manifest digests, and NIP-04 removal.
+
+## Sections
+
+- [Wire envelope](./wire)
+- [Methods, events, and errors](./methods)
+- [Manifest and association](./manifest)
+- [Security invariants](./security)

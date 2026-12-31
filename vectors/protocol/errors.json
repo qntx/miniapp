@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "capability": "protocol.errors",
+  "source": { "kind": "spec" },
+  "codes": [
+    { "name": "UserRejected", "code": 4001 },
+    { "name": "Unauthorized", "code": 4100 },
+    { "name": "UnsupportedMethod", "code": 4200 },
+    { "name": "Disconnected", "code": 4900 },
+    { "name": "ChainDisconnected", "code": 4901 },
+    { "name": "UnrecognizedChain", "code": 4902 },
+    { "name": "RequestPending", "code": -32002 },
+    { "name": "RateLimited", "code": -32005 },
+    { "name": "PaymentPending", "code": -32010 },
+    { "name": "InvalidRequest", "code": -32600 },
+    { "name": "MethodNotFound", "code": -32601 },
+    { "name": "InvalidParams", "code": -32602 },
+    { "name": "InternalError", "code": -32603 }
+  ],
+  "openWireCases": [
+    { "code": -32010, "valid": true },
+    { "code": -32099, "valid": true },
+    { "code": 4999, "valid": true },
+    { "code": 1.5, "valid": false },
+    { "code": 9007199254740992, "valid": false }
+  ]
+}

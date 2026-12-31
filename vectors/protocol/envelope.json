@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "capability": "protocol.envelope",
+  "source": { "kind": "spec" },
+  "cases": [
+    {
+      "name": "valid host.ready request",
+      "kind": "request",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":1,\"provider\":\"host\",\"method\":\"ready\",\"params\":{\"sdkVersion\":\"0.1.0\"}}",
+      "valid": true
+    },
+    {
+      "name": "valid nostr.getPublicKey without params",
+      "kind": "request",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":2,\"provider\":\"nostr\",\"method\":\"getPublicKey\"}",
+      "valid": true
+    },
+    {
+      "name": "reject extra identity key",
+      "kind": "request",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":1,\"provider\":\"host\",\"method\":\"ready\",\"origin\":\"https://evil.example\"}",
+      "valid": false
+    },
+    {
+      "name": "reject wrong protocol version",
+      "kind": "request",
+      "raw": "{\"qntx\":2,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":1,\"provider\":\"host\",\"method\":\"ready\"}",
+      "valid": false
+    },
+    {
+      "name": "reject legacy meowl envelope",
+      "kind": "request",
+      "raw": "{\"meowl\":1,\"rpc\":{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"meowl.ready\"}}",
+      "valid": false
+    },
+    {
+      "name": "reject non-v4 doc uuid",
+      "kind": "request",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-1111-8111-111111111111\",\"id\":1,\"provider\":\"host\",\"method\":\"ready\"}",
+      "valid": false
+    },
+    {
+      "name": "reject zero id",
+      "kind": "request",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":0,\"provider\":\"host\",\"method\":\"ready\"}",
+      "valid": false
+    },
+    {
+      "name": "reject unknown provider",
+      "kind": "request",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":1,\"provider\":\"meowl\",\"method\":\"ready\"}",
+      "valid": false
+    },
+    {
+      "name": "accept payment pending error reply",
+      "kind": "reply",
+      "raw": "{\"qntx\":1,\"doc\":\"11111111-1111-4111-8111-111111111111\",\"id\":3,\"error\":{\"code\":-32010,\"message\":\"payment pending\"}}",
+      "valid": true
+    },
+    {
+      "name": "accept host:visibilityChanged event without doc",
+      "kind": "reply",
+      "raw": "{\"qntx\":1,\"event\":\"host:visibilityChanged\",\"data\":{\"visibility\":\"minimized\"}}",
+      "valid": true
+    },
+    {
+      "name": "accept bytes envelope",
+      "kind": "bytes",
+      "encoded": { "__bytes": "deadbeef" },
+      "expectedHex": "deadbeef"
+    },
+    {
+      "name": "preserve odd-length __bytes object",
+      "kind": "bytes-raw",
+      "encoded": { "__bytes": "abc" }
+    }
+  ]
+}

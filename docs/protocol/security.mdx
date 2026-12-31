@@ -1,0 +1,33 @@
+---
+title: Security Invariants
+description: Forbidden Nostr kinds, surgical signing tiers, subframe policy, NIP-98 rules, and iframe permissions.
+---
+
+## Host session gating
+
+`createMiniAppSession` enforces:
+
+1. Session status is `running` and not `disconnected`.
+2. `sender.isMainFrame === true` and exact `sender.origin === state.site.origin`.
+3. Strict `parseRequest` (128 KiB cap, exact keys, UUIDv4 `doc`, safe integer `id >= 1`).
+4. Rate limit (`-32005 RateLimited`, default 120/min) checked **before** document switching so UUID churn cannot bypass the limit.
+5. Retired document rejection (`RETIRED_DOCS_CAP = 64`), reload invalidation on new `doc`, and strictly increasing `id` (`highWater`).
+
+## Nostr signing classification
+
+`FORBIDDEN_NOSTR_KINDS` (always refused): `4, 62, 443, 444, 445, 4454, 4455, 7374, 7375, 7376, 10044, 13194, 17375, 22242, 23194, 23195, 23196, 23197, 24133, 27235, 27236, 30443`.
+
+- **Blossom `24242`:** refused unless exactly one `["t", "upload"]` tag and 64-hex `["x", sha256]` tags are present; valid uploads are `always-ask`.
+- **NIP-78 `30078`:** refused when `d` matches host-configured `reservedAppDataPrefixes` (case-insensitive exact or `prefix/`); other app data remains `ask-once`.
+- **Surgical `always-ask`:** `0, 3, 5, 13, 14, 15, 1059, 1984, 10000..19999, 21059, 28934..28936, 30000..30009, 30015, 30030, 30063, 30509, 31989, 31990, 32267, 35128..35131, 39000..39003, 39089`.
+- **Content and signaling (`ask-once`):** declared kinds such as `1, 6, 7, 20..22, 23333, 25050..25055, 30023, 30024, 30078, 30315, 30402, 31922..31925`.
+
+## NIP-98 HTTP Auth
+
+`validateNip98Request` rejects URL credentials, `#fragment` (including trailing `#`), malformed `payload`, and cross-origin URLs (`4100`). When present, `payload` must match `/^[0-9a-f]{64}$/i`; omitted `payload` is allowed on bodyless `POST`/`DELETE` requests per NIP-98.
+
+## Subframes and Permissions-Policy
+
+- `isAllowedMiniAppSubframeUrl` allows `about:blank`, `about:srcdoc` (required by iOS `WKWebView` `<iframe srcdoc>`), non-private `https:`, and dev loopback when opted in.
+- Web hosts should apply `MINIAPP_IFRAME_ALLOW` because empty `allow=""` does not disable `*`-default W3C Permissions-Policy features (`autoplay`, `encrypted-media`, `gamepad`, sensors, `web-share`).
+- Native WebView hosts should deliver messages using `buildNativeDeliveryScript(encoded, targetOrigin)` which escapes `\u2028`/`\u2029` and verifies `window.location.origin === targetOrigin`.

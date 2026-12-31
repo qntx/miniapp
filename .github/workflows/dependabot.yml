@@ -1,0 +1,23 @@
+name: Dependabot Auto-Merge
+
+on:
+  schedule:
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  actions: read
+
+jobs:
+  dependabot:
+    uses: qntx/workflows/.github/workflows/ops-dependabot.yml@f87ba79edac9347b24d5f5eae22d7605ed813be8 # v4.1.6
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      actions: read
+    secrets:
+      TOKEN: ${{ secrets.TOKEN }}
